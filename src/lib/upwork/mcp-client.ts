@@ -328,6 +328,10 @@ async function callToolInner<T = unknown>(
 
   const priority = opts.priority ?? 'interactive'
   const label = `${tool}.${action}`
+  // OAuth discovery happens before an upwork_profiles row exists. Callers mark
+  // that state explicitly with profileId: null so UUID-backed outcome tracking
+  // is skipped until saveProfile has created the row.
+  const profileId = user.profileId === undefined ? user.userId : user.profileId
 
   try {
     const result = (await rpc(
@@ -343,7 +347,7 @@ async function callToolInner<T = unknown>(
       priority,
     )) as ToolResult
 
-    await recordProfileOutcome(user.userId, true)
+    if (profileId) await recordProfileOutcome(profileId, true)
 
     if (result?.isError) {
       const text = result.content?.map((c) => c.text ?? '').join('\n') ?? 'unknown tool error'
@@ -354,8 +358,10 @@ async function callToolInner<T = unknown>(
     // that matters in noise.
     if (TOOL_POLICY[toolName].write) {
       await logActivity({
-        actorId: user.userId,
+        actorId: user.actorId ?? null,
         action: `upwork.${label}`,
+        targetType: 'profile',
+        targetId: profileId ?? undefined,
         payload: { args: auditable(args) },
         succeeded: true,
       })
@@ -366,11 +372,13 @@ async function callToolInner<T = unknown>(
     const isPolicy = err instanceof UpworkPolicyError
 
     // A local refusal never counts as an Upwork failure — it never reached them.
-    if (!isPolicy) await recordProfileOutcome(user.userId, false)
+    if (!isPolicy && profileId) await recordProfileOutcome(profileId, false)
 
     await logActivity({
-      actorId: user.userId,
+      actorId: user.actorId ?? null,
       action: `upwork.${label}`,
+      targetType: 'profile',
+      targetId: profileId ?? undefined,
       payload: { args: auditable(args), refusedLocally: isPolicy },
       succeeded: false,
       error: err instanceof Error ? err.message : String(err),

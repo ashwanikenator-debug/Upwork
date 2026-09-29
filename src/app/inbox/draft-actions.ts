@@ -111,7 +111,7 @@ export async function approveDraft(draftId: string) {
       return { error: 'You can no longer send in this conversation, so this draft cannot go out.' }
     }
 
-    const profile = await loadProfile(acting.profileId)
+    const profile = await loadProfile(acting.profileId, user.id)
     const waited = await measureReplyWait(draft.room_id)
 
     await mcpTransport.sendMessage(profile, draft.room_id, draft.body)

@@ -78,7 +78,7 @@ export async function syncThread(roomId: string) {
     const acting = await resolveActingProfile(user.id, roomId)
     if (!acting) return { error: 'You do not have access to this conversation.' }
 
-    const profile = await loadProfile(acting.profileId)
+    const profile = await loadProfile(acting.profileId, user.id)
     const fetched = await mcpTransport.listMessages(profile, roomId, { limit: 100 })
 
     const { data: roomRow } = await createAdminClient()
@@ -137,7 +137,7 @@ export async function sendReply(
       return { error: 'Your access to this conversation is read-only.' }
     }
 
-    const profile = await loadProfile(acting.profileId)
+    const profile = await loadProfile(acting.profileId, user.id)
 
     // With approval required, the profile holder is the one who actually sends.
     if (profile.sendRequiresApproval) {

@@ -102,6 +102,8 @@ export async function completeProfileConnect(pasted: string) {
     }>(
       {
         userId: 'pending-profile',
+        profileId: null,
+        actorId: user.id,
         upworkUserId: '',
         orgUid: '',
         accessToken: tokens.access_token,

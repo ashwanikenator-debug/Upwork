@@ -116,7 +116,10 @@ export async function saveProfile(params: {
 }
 
 /** Load a profile ready to act with, refreshing its token if needed. */
-export async function loadProfile(profileId: string): Promise<ActingProfile> {
+export async function loadProfile(
+  profileId: string,
+  actorId: string | null = null,
+): Promise<ActingProfile> {
   const supabase = createAdminClient()
 
   const { data, error } = await supabase
@@ -158,6 +161,7 @@ export async function loadProfile(profileId: string): Promise<ActingProfile> {
     // userId carries the PROFILE id here: rate limiting and the circuit breaker
     // are per Upwork identity, which is what Upwork actually throttles.
     userId: row.id,
+    actorId,
     upworkUserId: row.upwork_user_id ?? '',
     orgUid: row.org_uid,
     accessToken,

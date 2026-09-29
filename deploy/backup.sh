@@ -60,6 +60,8 @@ chmod 700 "$DIR"
 
 STAMP=$(date -u +%Y%m%d-%H%M%S)
 FILE="$DIR/portal-$STAMP.sql"
+TMP="$FILE.tmp"
+trap 'rm -f "$TMP"' EXIT
 
 args=()
 for t in "${TABLES[@]}"; do args+=(-t "public.$t"); done
@@ -67,19 +69,32 @@ for t in "${TABLES[@]}"; do args+=(-t "public.$t"); done
 # --data-only: the schema comes from the migrations, which are in git. What is
 # irreplaceable is the rows.
 # --column-inserts: survives a column being added later, where COPY would not.
+live_profiles=$(docker exec "$CONTAINER" psql -U postgres -d postgres -Atc \
+  "select count(*) from public.upwork_profiles")
+
 docker exec "$CONTAINER" pg_dump -U postgres --data-only --column-inserts \
-  --no-owner --no-privileges "${args[@]}" > "$FILE"
+  --no-owner --no-privileges "${args[@]}" > "$TMP"
 
-chmod 600 "$FILE"
+chmod 600 "$TMP"
 
-profiles=$(grep -c "INSERT INTO public.upwork_profiles" "$FILE" || true)
+profiles=$(grep -c "INSERT INTO public.upwork_profiles" "$TMP" || true)
 
-# set -e above already guarantees pg_dump itself succeeded to reach this line,
-# so zero rows here means the portal genuinely has no connected profile yet —
-# not that the dump silently broke. A real dump failure can't produce a file to
-# check in the first place. Warn, don't refuse: there is nothing to lose here,
-# and app_users/assignments/etc. above are still captured either way.
-if [[ "$profiles" -eq 0 ]]; then
+# Refuse a partial snapshot. The profile rows contain the encrypted OAuth
+# credentials; a backup that silently omitted even one is not safe to deploy
+# against. Keep the bad output separately for diagnosis and never advertise it
+# as a valid backup.
+if [[ "$profiles" -ne "$live_profiles" ]]; then
+  suspect="$FILE.suspect"
+  mv "$TMP" "$suspect"
+  trap - EXIT
+  echo "!! backup captured $profiles/$live_profiles Upwork profiles: $suspect" >&2
+  exit 1
+fi
+
+mv "$TMP" "$FILE"
+trap - EXIT
+
+if [[ "$live_profiles" -eq 0 ]]; then
   echo "  (no upwork_profiles rows — none connected yet, nothing to lose there)"
 fi
 

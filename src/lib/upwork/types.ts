@@ -9,7 +9,15 @@
 import type { DirectionSource } from './direction'
 
 export type ConnectedUser = {
+  /** Stable MCP session key. Persisted profiles use their profile UUID. */
   userId: string
+  /**
+   * Persisted profile UUID for circuit-breaker accounting. `null` is used
+   * during OAuth discovery, before the profile row exists.
+   */
+  profileId?: string | null
+  /** Portal user who initiated an interactive call; null for background work. */
+  actorId?: string | null
   upworkUserId: string
   orgUid: string
   accessToken: string

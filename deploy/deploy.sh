@@ -36,6 +36,9 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
+# Production credentials should never be readable by other server users.
+chmod 600 .env
+
 set -a
 # shellcheck disable=SC1091
 source .env
@@ -167,8 +170,8 @@ if [[ ${#missing[@]} -gt 0 ]]; then
 fi
 echo "   PostgREST sees all ${#REST_CHECKS[@]} relations"
 
-echo "→ [7/7] building and starting the portal"
-"${COMPOSE[@]}" up -d --build portal
+echo "→ [7/7] building and starting the portal and sync worker"
+"${COMPOSE[@]}" up -d --build portal sync
 
 echo
 echo "→ waiting for the portal to answer"
@@ -186,6 +189,12 @@ for i in $(seq 1 90); do
   fi
   sleep 1
 done
+
+if [[ "$(docker inspect -f '{{.State.Running}}' upwork-sync 2>/dev/null)" != "true" ]]; then
+  echo "!! sync worker is not running. Logs:" >&2
+  docker logs --tail 40 upwork-sync >&2 || true
+  exit 1
+fi
 
 echo
 "${COMPOSE[@]}" ps
