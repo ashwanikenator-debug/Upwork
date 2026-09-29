@@ -10,6 +10,8 @@ import {
   INBOX_VIEWS,
   parseView,
   parseWait,
+  parseQuery,
+  parseContractStatus,
   shortName,
   WAIT_BANDS,
   type InboxFilters,
@@ -26,6 +28,8 @@ export {
   INBOX_VIEWS,
   parseView,
   parseWait,
+  parseQuery,
+  parseContractStatus,
   shortName,
   WAIT_BANDS,
 }
@@ -85,6 +89,8 @@ export type InboxData = {
     assignee: Record<string, number>
     unassigned: number
   }
+  /** Counts for the quick Active / Paused controls, against every other filter. */
+  statusCount: Record<WorkingContractStatus, number>
   profiles: { profile_id: string; profile_label: string; room_count: number; unread_rooms: number }[]
   members: { id: string; name: string; roomCount: number }[]
   activeProfileLabel: string | null
@@ -203,6 +209,8 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
   const scoped = decorated
     .filter((d) => !filters.profile || d.profile?.id === filters.profile)
     .filter((d) => !filters.user || Boolean(coverage.get(d.roomId)?.has(filters.user)))
+    .filter((d) => matchesClientSearch(d, filters.query))
+    .filter((d) => !filters.contractStatus || d.contractStatus === filters.contractStatus)
     .filter((d) => filters.wait === null || waitedAtLeast(d, filters.wait))
     .filter((d) => {
       if (!filters.assignee) return true
@@ -215,6 +223,19 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
   const forOptions = decorated
     .filter((d) => !filters.profile || d.profile?.id === filters.profile)
     .filter((d) => !filters.user || Boolean(coverage.get(d.roomId)?.has(filters.user)))
+    .filter((d) => matchesClientSearch(d, filters.query))
+    .filter((d) => !filters.contractStatus || d.contractStatus === filters.contractStatus)
+
+  const forStatusOptions = decorated
+    .filter((d) => !filters.profile || d.profile?.id === filters.profile)
+    .filter((d) => !filters.user || Boolean(coverage.get(d.roomId)?.has(filters.user)))
+    .filter((d) => matchesClientSearch(d, filters.query))
+    .filter((d) => filters.wait === null || waitedAtLeast(d, filters.wait))
+    .filter((d) => {
+      if (!filters.assignee) return true
+      if (filters.assignee === 'none') return !d.assignee && !d.covered
+      return d.assignee?.id === filters.assignee
+    })
 
   const optionCount = {
     wait: Object.fromEntries(
@@ -245,6 +266,10 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
 
   // Longest wait first; answered conversations keep recency order beneath them.
   const sorted = [...inView].sort((a, b) => {
+    // Active work is the default priority. Paused clients still remain in the
+    // same inbox and still count as waiting; they simply follow active work.
+    const byContract = contractPriority(a.contractStatus) - contractPriority(b.contractStatus)
+    if (byContract !== 0) return byContract
     const byWait = waitSortKey(a.wait) - waitSortKey(b.wait)
     if (byWait !== 0) return byWait
     return (b.latestStoryAt ?? '').localeCompare(a.latestStoryAt ?? '')
@@ -259,6 +284,10 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     scoped,
     tabCount,
     optionCount,
+    statusCount: {
+      ACTIVE: forStatusOptions.filter((d) => d.contractStatus === 'ACTIVE').length,
+      PAUSED: forStatusOptions.filter((d) => d.contractStatus === 'PAUSED').length,
+    },
     profiles: counts,
     members: (members ?? [])
       .map((m) => ({
@@ -283,6 +312,25 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     truncated: (rooms ?? []).length >= ROOM_FETCH_LIMIT,
     empty: counts.length === 0,
   }
+}
+
+function contractPriority(status: WorkingContractStatus): number {
+  return status === 'ACTIVE' ? 0 : 1
+}
+
+function normaliseSearch(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase('en')
+}
+
+function matchesClientSearch(room: InboxRoom, query: string | null): boolean {
+  if (!query) return true
+  const name = normaliseSearch(room.name)
+  return normaliseSearch(query)
+    .split(/\s+/)
+    .every((part) => name.includes(part))
 }
 
 /** Filter state lives in the URL so a view can be pasted into chat. */

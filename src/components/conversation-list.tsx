@@ -67,6 +67,8 @@ export function ConversationList({
         <ProfileSwitcher filters={data.filters} profiles={data.profiles} />
       )}
 
+      <ConversationTools data={data} />
+
       {/* What the drawer is currently doing, kept visible and removable once it
           closes. A filter you cannot see is a filter you forget you set, and then
           the inbox looks like it has lost conversations. */}
@@ -129,12 +131,135 @@ export function ConversationList({
 }
 
 function emptyLine(data: InboxData): string {
+  if (data.filters.query) {
+    return `No client matches “${data.filters.query}”.`
+  }
+  if (data.filters.contractStatus === 'ACTIVE') return 'No active conversations match.'
+  if (data.filters.contractStatus === 'PAUSED') return 'No paused conversations match.'
   if (activeFilterCount(data.filters) > 0) return 'Nothing matches these filters.'
   if (data.filters.view === 'waiting') return 'Nobody is waiting on a reply.'
   if (data.filters.view === 'unread') return 'Everything has been opened.'
   if (data.filters.view === 'mine') return 'Nothing is assigned to you yet.'
   if (data.filters.profile) return 'No active or paused conversations for this profile.'
   return 'No active or paused conversations.'
+}
+
+function ConversationTools({ data }: { data: InboxData }) {
+  const { filters, statusCount, rooms } = data
+  const statusTotal = statusCount.ACTIVE + statusCount.PAUSED
+
+  return (
+    <div className="shrink-0 border-b border-line bg-surface px-2 py-2">
+      <form action="/inbox" method="get" className="flex items-center gap-1.5">
+        {/* Client search is across the complete active + paused estate, not just
+            the default Needs reply tab. Advanced filters remain intact. */}
+        <input type="hidden" name="view" value="all" />
+        {filters.profile && <input type="hidden" name="profile" value={filters.profile} />}
+        {filters.user && <input type="hidden" name="user" value={filters.user} />}
+        {filters.wait !== null && <input type="hidden" name="wait" value={filters.wait} />}
+        {filters.assignee && <input type="hidden" name="assignee" value={filters.assignee} />}
+        {filters.contractStatus && (
+          <input type="hidden" name="status" value={filters.contractStatus.toLowerCase()} />
+        )}
+
+        <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[--radius-sm] border border-line-strong bg-sunk px-2.5 py-1.5 focus-within:border-ink">
+          <SearchIcon />
+          <input
+            type="search"
+            name="q"
+            defaultValue={filters.query ?? ''}
+            placeholder="Search client name"
+            aria-label="Search conversations by client name"
+            className="min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none placeholder:text-faint"
+          />
+        </label>
+        <button
+          type="submit"
+          className="rounded-[--radius-sm] bg-action px-2.5 py-1.5 text-[11.5px] font-semibold text-action-ink transition-opacity hover:opacity-85"
+        >
+          Search
+        </button>
+        {filters.query && (
+          <Link
+            href={inboxHref(filters, { query: null })}
+            aria-label="Clear client search"
+            title="Clear search"
+            className="flex h-[29px] w-[29px] shrink-0 items-center justify-center rounded-[--radius-sm] border border-line text-faint hover:bg-sunk hover:text-ink"
+          >
+            ×
+          </Link>
+        )}
+      </form>
+
+      <nav aria-label="Filter conversations by contract status" className="mt-2 flex gap-1">
+        <StatusOption
+          href={inboxHref(filters, { contractStatus: null, view: 'all' })}
+          active={filters.contractStatus === null}
+          label="All"
+          count={statusTotal}
+        />
+        <StatusOption
+          href={inboxHref(filters, { contractStatus: 'ACTIVE', view: 'all' })}
+          active={filters.contractStatus === 'ACTIVE'}
+          label="Active"
+          count={statusCount.ACTIVE}
+        />
+        <StatusOption
+          href={inboxHref(filters, { contractStatus: 'PAUSED', view: 'all' })}
+          active={filters.contractStatus === 'PAUSED'}
+          label="Paused"
+          count={statusCount.PAUSED}
+        />
+        {filters.query && (
+          <span className="tabular ml-auto self-center text-[10.5px] text-faint">
+            {rooms.length} found
+          </span>
+        )}
+      </nav>
+    </div>
+  )
+}
+
+function StatusOption({
+  href,
+  active,
+  label,
+  count,
+}: {
+  href: string
+  active: boolean
+  label: string
+  count: number
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={[
+        'flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition-colors',
+        active
+          ? 'border-ink bg-ink text-paper'
+          : 'border-line-strong text-soft hover:bg-sunk hover:text-ink',
+      ].join(' ')}
+    >
+      {label}
+      <span className={`tabular ${active ? 'text-paper/70' : 'text-faint'}`}>{count}</span>
+    </Link>
+  )
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      className="h-3.5 w-3.5 shrink-0 fill-none stroke-current text-faint"
+      strokeWidth="1.8"
+    >
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15 15 5 5" />
+    </svg>
+  )
 }
 
 

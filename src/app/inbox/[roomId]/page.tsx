@@ -15,7 +15,14 @@ import { ConversationList } from '@/components/conversation-list'
 import { MessageScroller } from '@/components/message-scroller'
 import { WaitMeter } from '@/components/wait-meter'
 import { WaiveReply } from '@/components/waive-reply'
-import { inboxHref, loadInbox, parseView, parseWait } from '@/lib/inbox-data'
+import {
+  inboxHref,
+  loadInbox,
+  parseContractStatus,
+  parseQuery,
+  parseView,
+  parseWait,
+} from '@/lib/inbox-data'
 import { matchJob } from '@/lib/upwork/job-match'
 import {
   ThreadStream,
@@ -45,6 +52,8 @@ export default async function ThreadPage({
     view?: string
     wait?: string
     assignee?: string
+    q?: string
+    status?: string
   }>
 }) {
   const { roomId } = await params
@@ -54,6 +63,8 @@ export default async function ThreadPage({
     view,
     wait: waitParam,
     assignee: assigneeParam,
+    q,
+    status,
   } = await searchParams
   const user = await requireUser()
   const supabase = await createClient()
@@ -214,6 +225,8 @@ export default async function ThreadPage({
     profile: profileParam ?? null,
     user: memberParam ?? null,
     view: parseView(view),
+    query: parseQuery(q),
+    contractStatus: parseContractStatus(status),
     wait: parseWait(waitParam),
     assignee: assigneeParam ?? null,
   })

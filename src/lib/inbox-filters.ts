@@ -56,6 +56,10 @@ export type InboxFilters = {
   profile: string | null
   user: string | null
   view: InboxView
+  /** Client/company text entered in the conversation search. */
+  query: string | null
+  /** Active or paused contracts only. Null keeps both, with active first. */
+  contractStatus: 'ACTIVE' | 'PAUSED' | null
   /** Minimum hours waited, from WAIT_BANDS. Null means any. */
   wait: number | null
   /** A member id, or 'none' for conversations nobody has been granted. */
@@ -68,6 +72,8 @@ export function inboxHref(
     view: InboxView
     profile: string | null
     user: string | null
+    query: string | null
+    contractStatus: 'ACTIVE' | 'PAUSED' | null
     wait: number | null
     assignee: string | null
   }> = {},
@@ -77,17 +83,32 @@ export function inboxHref(
   const view = next.view ?? filters.view
   const profile = 'profile' in next ? next.profile : filters.profile
   const member = 'user' in next ? next.user : filters.user
+  const queryText = 'query' in next ? next.query : filters.query
+  const contractStatus =
+    'contractStatus' in next ? next.contractStatus : filters.contractStatus
   const wait = 'wait' in next ? next.wait : filters.wait
   const assignee = 'assignee' in next ? next.assignee : filters.assignee
 
   if (view !== 'waiting') params.set('view', view)
   if (profile) params.set('profile', profile)
   if (member) params.set('user', member)
+  if (queryText) params.set('q', queryText)
+  if (contractStatus) params.set('status', contractStatus.toLowerCase())
   if (wait) params.set('wait', String(wait))
   if (assignee) params.set('assignee', assignee)
 
   const query = params.toString()
   return query ? `${basePath}?${query}` : basePath
+}
+
+export function parseQuery(raw: string | undefined): string | null {
+  const query = raw?.trim().replace(/\s+/g, ' ').slice(0, 80) ?? ''
+  return query || null
+}
+
+export function parseContractStatus(raw: string | undefined): 'ACTIVE' | 'PAUSED' | null {
+  const value = raw?.trim().toUpperCase()
+  return value === 'ACTIVE' || value === 'PAUSED' ? value : null
 }
 
 export function activeFilterCount(filters: InboxFilters): number {

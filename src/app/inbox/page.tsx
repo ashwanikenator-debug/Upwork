@@ -11,7 +11,14 @@ import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import type { AppUser, FollowupView, SyncGaps } from '@/lib/database.types'
 import { formatDate, formatTime } from '@/lib/format'
-import { loadInbox, parseView, parseWait, type InboxData } from '@/lib/inbox-data'
+import {
+  loadInbox,
+  parseContractStatus,
+  parseQuery,
+  parseView,
+  parseWait,
+  type InboxData,
+} from '@/lib/inbox-data'
 import { inboxHref } from '@/lib/inbox-filters'
 import { can, INBOX_SCOPE_COPY, inboxScope } from '@/lib/permissions'
 import { waitSortKey } from '@/lib/wait'
@@ -33,15 +40,19 @@ export default async function InboxPage({
     view?: string
     wait?: string
     assignee?: string
+    q?: string
+    status?: string
   }>
 }) {
   const user = await requireUser()
-  const { profile, user: member, view, wait, assignee } = await searchParams
+  const { profile, user: member, view, wait, assignee, q, status } = await searchParams
 
   const data = await loadInbox(user, {
     profile: profile ?? null,
     user: member ?? null,
     view: parseView(view),
+    query: parseQuery(q),
+    contractStatus: parseContractStatus(status),
     wait: parseWait(wait),
     assignee: assignee ?? null,
   })
@@ -112,7 +123,13 @@ function Triage({
   followups: FollowupView[]
 }) {
   const { waiting, breached, unowned, oldestSync } = data
-  const worst = [...waiting].sort((a, b) => waitSortKey(a.wait) - waitSortKey(b.wait)).slice(0, 4)
+  const worst = [...waiting]
+    .sort((a, b) => {
+      const byContract =
+        (a.contractStatus === 'ACTIVE' ? 0 : 1) - (b.contractStatus === 'ACTIVE' ? 0 : 1)
+      return byContract || waitSortKey(a.wait) - waitSortKey(b.wait)
+    })
+    .slice(0, 4)
   const firstName = (user.full_name || user.email).split(/\s+/)[0]
 
   return (
@@ -163,6 +180,7 @@ function Triage({
         <Figure
           label="Waiting on us"
           value={waiting.length}
+          href={inboxHref(data.filters, { view: 'waiting', wait: null })}
           detail={
             unowned.length > 0
               ? `${unowned.length} with nobody granted access`
@@ -172,6 +190,7 @@ function Triage({
         <Figure
           label="Breached 24 hours"
           value={breached.length}
+          href={inboxHref(data.filters, { view: 'waiting', wait: 24 })}
           detail={breached.length === 0 ? 'Nothing overdue' : breached.map((b) => b.name).join(', ')}
           alarm={breached.length > 0}
         />
@@ -179,6 +198,11 @@ function Triage({
           label="Longest wait"
           value={worst[0]?.wait.awaiting ? worst[0].wait.label : '—'}
           detail={worst[0]?.name ?? 'Nobody waiting'}
+          href={
+            worst[0]
+              ? inboxHref(data.filters, {}, `/inbox/${worst[0].roomId}`)
+              : undefined
+          }
         />
       </div>
 
@@ -246,14 +270,16 @@ function Figure({
   value,
   detail,
   alarm = false,
+  href,
 }: {
   label: string
   value: string | number
   detail: string
   alarm?: boolean
+  href?: string
 }) {
-  return (
-    <div className="bg-surface px-4 py-3">
+  const content = (
+    <>
       <p className="text-[11.5px] text-faint">{label}</p>
       <p
         className={`tabular mt-1 text-[27px] font-semibold leading-none tracking-[-0.035em] ${
@@ -265,6 +291,18 @@ function Figure({
       <p className="mt-1.5 truncate text-[11px] text-faint" title={detail}>
         {detail}
       </p>
-    </div>
+    </>
+  )
+
+  return href ? (
+    <Link
+      href={href}
+      className="group bg-surface px-4 py-3 transition-colors hover:bg-sunk focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+      title={`Open ${label.toLowerCase()}`}
+    >
+      {content}
+    </Link>
+  ) : (
+    <div className="bg-surface px-4 py-3">{content}</div>
   )
 }

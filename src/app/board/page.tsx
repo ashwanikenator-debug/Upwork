@@ -40,7 +40,15 @@ export default async function BoardPage() {
   const supabase = await createClient()
 
   const [data, { data: replies }, { data: gaps }, { data: history }] = await Promise.all([
-    loadInbox(user, { profile: null, user: null, view: 'all', wait: null, assignee: null }),
+    loadInbox(user, {
+      profile: null,
+      user: null,
+      view: 'all',
+      query: null,
+      contractStatus: null,
+      wait: null,
+      assignee: null,
+    }),
     supabase
       .from('v_activity')
       .select('actor_id, actor_name, action, succeeded, created_at')
