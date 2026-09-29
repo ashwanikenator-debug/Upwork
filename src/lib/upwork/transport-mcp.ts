@@ -3,6 +3,7 @@ import 'server-only'
 import { callTool, callToolRaw } from './mcp-client'
 import { listOf, toIso } from './payload'
 import { cleanMessageText, isSystemEvent } from './text'
+import { profileMetricsFromPayload } from './profile-metrics'
 import {
   MESSAGE_MAX_LENGTH,
   type ConnectedUser,
@@ -389,6 +390,16 @@ export class McpTransport implements UpworkTransport {
     const root = asRecord(payload)
     const details = asRecord(asRecord(root.data).contractDetails ?? root.contractDetails)
     return Object.keys(details).length > 0 ? toContract(details, user.orgUid) : null
+  }
+
+  async getProfileMetrics(
+    user: ConnectedUser,
+    opts: { priority?: CallPriority } = {},
+  ) {
+    const payload = await callTool(user, 'get_profile', 'get', {}, {
+      priority: opts.priority,
+    })
+    return profileMetricsFromPayload(payload)
   }
 
   async listTimeReports(

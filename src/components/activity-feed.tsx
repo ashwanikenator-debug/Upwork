@@ -115,6 +115,16 @@ const DESCRIBE: Record<string, Describer> = {
   'profile.approval_disabled': ({ profile, targetId }) => ({
     verb: `allowed direct send on ${named(profile(targetId), 'profile')}`,
   }),
+  'profile.performance_updated': ({ profile, targetId }) => ({
+    verb: `updated performance for ${named(profile(targetId), 'profile')}`,
+  }),
+  'profile.performance_refreshed': ({ profile, targetId }) => ({
+    verb: `refreshed Upwork totals for ${named(profile(targetId), 'profile')}`,
+  }),
+  'profile.feedback_recorded': ({ payload, profile, targetId }) => ({
+    verb: `recorded ${String(payload.rating ?? '')}-star feedback for ${named(profile(targetId), 'profile')}`,
+    note: asText(payload.contractTitle),
+  }),
 
   'team.member_invited': ({ person, targetId }) => ({ verb: `added ${person(targetId) ?? 'a member'}` }),
   'team.member_deactivated': ({ person, targetId }) => ({

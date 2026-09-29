@@ -91,6 +91,9 @@ export const SELF_IMPOSED = {
   /** Contract type and weekly limits change slowly; refresh alongside proposals. */
   contractRefreshMinutes: 360,
 
+  /** Reputation aggregates and badges move slowly; two checks a day are ample. */
+  profileMetricsRefreshMinutes: 720,
+
   /**
    * Completed-week time reports can still receive late manual edits. Refresh
    * each profile-day twice daily; one day per sync tick keeps the slow MCP

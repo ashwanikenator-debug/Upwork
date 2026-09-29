@@ -329,6 +329,42 @@ export type ProfileWeeklyHoursDay = {
   fetched_at: string
 }
 
+export type ProfilePerformanceSnapshot = {
+  id: number
+  profile_id: string
+  captured_on: string
+  jss: number | null
+  public_rating: number | null
+  public_review_count: number | null
+  lifetime_hours: number | null
+  talent_badge: string | null
+  total_earnings_label: string | null
+  total_feedback: number | null
+  total_fixed_jobs: number | null
+  total_hourly_jobs: number | null
+  total_jobs: number | null
+  active_hourly_contracts: number | null
+  committed_hours_per_week: number | null
+  availability_label: string | null
+  captured_by: string | null
+  api_refreshed_at: string | null
+  manual_updated_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type ProfileFeedbackEntry = {
+  id: number
+  profile_id: string
+  client_name: string | null
+  contract_title: string
+  rating: number
+  feedback_text: string | null
+  ended_on: string | null
+  recorded_by: string | null
+  created_at: string
+}
+
 export type RoomParticipant = {
   room_id: string
   user_id: string
@@ -455,6 +491,16 @@ export type Database = {
         ProfileWeeklyHoursDay,
         Partial<ProfileWeeklyHoursDay> &
           Pick<ProfileWeeklyHoursDay, 'profile_id' | 'work_date' | 'week_start'>
+      >
+      profile_performance_snapshots: Table<
+        ProfilePerformanceSnapshot,
+        Partial<ProfilePerformanceSnapshot> &
+          Pick<ProfilePerformanceSnapshot, 'profile_id' | 'captured_on'>
+      >
+      profile_feedback_entries: Table<
+        ProfileFeedbackEntry,
+        Partial<ProfileFeedbackEntry> &
+          Pick<ProfileFeedbackEntry, 'profile_id' | 'contract_title' | 'rating'>
       >
       assignments: Table<
         Assignment,

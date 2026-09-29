@@ -135,6 +135,8 @@ verify_rest() {
 
 REST_CHECKS=(
   upwork_profiles
+  profile_performance_snapshots
+  profile_feedback_entries
   up_profile_weekly_hours_days
   room_reply_state
   v_profiles

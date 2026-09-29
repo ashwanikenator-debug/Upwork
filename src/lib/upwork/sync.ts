@@ -13,6 +13,7 @@ import type { DirectionSource } from './direction'
 import { replyStateRow } from './reply-state'
 import { inferDirection } from './direction'
 import { SELF_IMPOSED } from './limits'
+import { saveProfileMetricsSnapshot } from './profile-performance-sync'
 import { previousIstWeek, roundedHours } from './timesheets'
 import {
   UpworkPolicyError,
@@ -55,6 +56,8 @@ export type SyncResult = {
   contracts: number
   /** One completed-week profile/day time report refreshed this pass. */
   timesheetDays: number
+  /** Daily profile reputation/capacity snapshots refreshed. */
+  profileSnapshots: number
   skipped: string[]
   failures: string[]
 }
@@ -84,6 +87,7 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
     proposals: 0,
     contracts: 0,
     timesheetDays: 0,
+    profileSnapshots: 0,
     skipped: [],
     failures: [],
   }
@@ -91,6 +95,22 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
   for (const profile of profiles) {
     try {
       const acting = await loadProfile(profile.id)
+
+      // Upwork's profile endpoint supplies badge, earnings/job aggregates and
+      // committed hours, but not JSS or the public star rating. Save the stable
+      // normalized fields twice daily; staff can add the missing reputation
+      // values to the same dated snapshot from the performance dashboard.
+      if (await profileMetricsAreStale(profile.id)) {
+        try {
+          const metrics = await mcpTransport.getProfileMetrics(acting, { priority })
+          await saveProfileMetricsSnapshot(profile.id, metrics)
+          result.profileSnapshots++
+        } catch (err) {
+          result.failures.push(
+            `${profile.label}: profile metrics unavailable (${err instanceof Error ? err.message : String(err)})`,
+          )
+        }
+      }
 
       // Paged, because listRooms caps at 100 and the agency has more
       // conversations than that. A background tick reads one page — it cannot
@@ -855,4 +875,18 @@ async function contractsAreStale(orgUid: string): Promise<boolean> {
 
   const ageMinutes = (Date.now() - Date.parse(data.fetched_at)) / 60_000
   return ageMinutes >= SELF_IMPOSED.contractRefreshMinutes
+}
+
+async function profileMetricsAreStale(profileId: string): Promise<boolean> {
+  const { data } = await createAdminClient()
+    .from('sync_refresh_state')
+    .select('fetched_at')
+    .eq('dataset', 'profile_metrics')
+    .eq('org_uid', profileId)
+    .maybeSingle()
+
+  if (!data?.fetched_at) return true
+
+  const ageMinutes = (Date.now() - Date.parse(data.fetched_at)) / 60_000
+  return ageMinutes >= SELF_IMPOSED.profileMetricsRefreshMinutes
 }

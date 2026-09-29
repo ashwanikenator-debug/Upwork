@@ -35,6 +35,10 @@ export type Capability =
   | 'roles:manage'
   /** Limits, spend, safety posture, audit trail. */
   | 'ops:read'
+  /** Profile reputation, feedback, workload and historical comparisons. */
+  | 'performance:read'
+  /** Record reputation values the Upwork API does not expose. */
+  | 'performance:edit'
 
 const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
   owner: [
@@ -46,6 +50,8 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
     'team:manage',
     'roles:manage',
     'ops:read',
+    'performance:read',
+    'performance:edit',
   ],
 
   // Everything an owner can do except changing roles.
@@ -57,6 +63,8 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
     'inbox:assign',
     'team:manage',
     'ops:read',
+    'performance:read',
+    'performance:edit',
   ],
 
   // Strictly their own conversations, and nothing else in the product. Note

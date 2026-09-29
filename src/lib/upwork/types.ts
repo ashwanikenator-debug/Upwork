@@ -7,6 +7,7 @@
  */
 
 import type { DirectionSource } from './direction'
+import type { ProfileMetrics } from './profile-metrics'
 
 export type ConnectedUser = {
   /** Stable MCP session key. Persisted profiles use their profile UUID. */
@@ -191,6 +192,10 @@ export interface UpworkTransport {
   ): Promise<TimeReportPage>
   listMilestones(user: ConnectedUser, contractId: string): Promise<Milestone[]>
   listAccounts(user: ConnectedUser): Promise<{ name: string; orgUid: string; role: string }[]>
+  getProfileMetrics(
+    user: ConnectedUser,
+    opts?: { priority?: CallPriority },
+  ): Promise<ProfileMetrics>
 
   /**
    * The only write in the interface. Always human-initiated: a person typed the

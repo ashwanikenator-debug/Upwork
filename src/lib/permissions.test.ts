@@ -81,6 +81,14 @@ test('a manager has everything except role management', () => {
   assert.equal(managerCaps.includes('roles:manage'), false)
 })
 
+test('only owners and managers can view or edit profile performance', () => {
+  for (const role of ALL_ROLES) {
+    const allowed = role === 'owner' || role === 'manager'
+    assert.equal(can(as(role), 'performance:read'), allowed, role)
+    assert.equal(can(as(role), 'performance:edit'), allowed, role)
+  }
+})
+
 test('every role is labelled and offerable', () => {
   for (const role of ALL_ROLES) {
     assert.ok(ROLE_LABELS[role], `${role} needs a label`)

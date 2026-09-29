@@ -226,6 +226,23 @@ values
   ('aaaaaaaa-0000-0000-0000-000000000001','Gayatri','up_g','org1','c','i','t','c','i','t'),
   ('aaaaaaaa-0000-0000-0000-000000000002','Shivam','up_s','org1','c','i','t','c','i','t');
 
+insert into public.profile_performance_snapshots
+  (profile_id, captured_on, jss, public_rating)
+values
+  ('aaaaaaaa-0000-0000-0000-000000000001', current_date, 96, 4.95);
+
+set role authenticated;
+set request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
+select pg_temp.check('manager can read profile performance history',
+  (select count(*) from public.profile_performance_snapshots), 1::bigint);
+reset role;
+
+set role authenticated;
+set request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
+select pg_temp.check('team lead cannot read profile performance history',
+  (select count(*) from public.profile_performance_snapshots), 0::bigint);
+reset role;
+
 do $$ begin
   insert into public.profile_grants (profile_id, user_id, can_send)
   values ('aaaaaaaa-0000-0000-0000-000000000001',

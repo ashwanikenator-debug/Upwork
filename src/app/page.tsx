@@ -28,6 +28,7 @@ export default async function HomePage() {
     { data: profiles },
     { data: recent },
     { data: profileCapacity },
+    { data: profilePerformance },
   ] =
     await Promise.all([
       supabase
@@ -49,6 +50,10 @@ export default async function HomePage() {
       supabase
         .from('v_profile_contract_capacity')
         .select('*'),
+      supabase
+        .from('profile_performance_snapshots')
+        .select('profile_id, captured_on, jss, public_rating, talent_badge')
+        .order('captured_on', { ascending: false }),
     ])
 
   const roomList = rooms ?? []
@@ -58,6 +63,15 @@ export default async function HomePage() {
   const capacityByProfile = new Map(
     (profileCapacity ?? []).map((capacity) => [capacity.profile_id, capacity] as const),
   )
+  const performanceByProfile = new Map<
+    string,
+    { jss: number | null; public_rating: number | null; talent_badge: string | null }
+  >()
+  for (const snapshot of profilePerformance ?? []) {
+    if (!performanceByProfile.has(snapshot.profile_id)) {
+      performanceByProfile.set(snapshot.profile_id, snapshot)
+    }
+  }
   const lastSync = roomList.reduce<string | null>(
     (acc, r) => (!acc || r.fetched_at > acc ? r.fetched_at : acc),
     null,
@@ -129,6 +143,13 @@ export default async function HomePage() {
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
             <Panel
               title="Profiles"
+              action={
+                can(user, 'performance:read') ? (
+                  <Link href="/performance" className={buttonClass('quiet', 'sm')}>
+                    Performance
+                  </Link>
+                ) : undefined
+              }
               hint={
                 showAgencyHours
                   ? 'Contract limits are theoretical sums, not workable hours. Internal planning is capped at 120 h/week; Last week is actual Upwork time logged.'
@@ -151,6 +172,7 @@ export default async function HomePage() {
               <ul className="divide-y divide-line">
                 {(profiles ?? []).map((p) => {
                   const capacity = capacityByProfile.get(p.profile_id)
+                  const performance = performanceByProfile.get(p.profile_id)
                   const active = capacity?.active_contracts ?? 0
                   const paused = capacity?.paused_contracts ?? 0
                   const weeklyHours = capacity?.weekly_hours_available ?? 0
@@ -186,6 +208,13 @@ export default async function HomePage() {
                           <span className="tabular block text-[10.5px] text-faint">
                             {p.room_count} open chat{p.room_count === 1 ? '' : 's'}
                           </span>
+                          {can(user, 'performance:read') && performance && (
+                            <span className="tabular block truncate text-[10.5px] text-soft">
+                              {performance.jss == null ? 'JSS not recorded' : `${performance.jss}% JSS`}
+                              {performance.public_rating == null ? '' : ` · ${Number(performance.public_rating).toFixed(2)} rating`}
+                              {performance.talent_badge ? ` · ${performance.talent_badge}` : ''}
+                            </span>
+                          )}
                         </span>
                         {p.unread_rooms > 0 && (
                           <span className="tabular ml-auto rounded-full bg-[color:var(--identity)] px-1.5 text-[10px] font-medium text-white sm:hidden">
