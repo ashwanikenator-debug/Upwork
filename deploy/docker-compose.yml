@@ -219,7 +219,11 @@ services:
         # Give the portal a moment to finish booting before the first tick.
         sleep 20
         while true; do
-          code=$$(curl -s -o /tmp/out -w '%{http_code}' -m 120 \
+          # A normal six-profile pass plus one deliberately serialized
+          # timesheet-day read can take a little over two minutes on Upwork's
+          # MCP. Keep the request bounded, but leave enough room for it to
+          # finish and persist the complete report rather than cutting it off.
+          code=$$(curl -s -o /tmp/out -w '%{http_code}' -m 180 \
             -X POST http://portal:3050/api/sync \
             -H "x-sync-key: $${SYNC_SECRET}" || echo 000)
           if [ "$$code" != "200" ] && [ "$$code" != "202" ]; then
