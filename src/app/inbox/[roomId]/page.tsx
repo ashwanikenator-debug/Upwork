@@ -5,6 +5,7 @@ import { AppShell } from '@/components/app-shell'
 import { AutoPull } from '@/components/auto-pull'
 import { AutoRefresh } from '@/components/auto-refresh'
 import { Composer } from '@/components/composer'
+import { ContractStatusBadge } from '@/components/contract-status-badge'
 import { DetailsSheet } from '@/components/details-sheet'
 import { DraftComposer } from '@/components/draft-composer'
 import { FollowUp } from '@/components/follow-up'
@@ -30,6 +31,7 @@ import { allowedWriteTools } from '@/lib/upwork/limits'
 import { can } from '@/lib/permissions'
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { Panel } from '@/components/ui'
+import { asWorkingContractStatus } from '@/lib/contract-status'
 
 export default async function ThreadPage({
   params,
@@ -57,13 +59,14 @@ export default async function ThreadPage({
 
   const { data: room } = await supabase
     .from('up_rooms')
-    .select('room_id, room_name, topic, num_users')
+    .select('room_id, room_name, topic, num_users, contract_status')
     .eq('room_id', roomId)
     .maybeSingle()
 
   // RLS already hides rooms assigned to someone else, so "not found" here also
   // covers "not yours" — deliberately indistinguishable.
-  if (!room) notFound()
+  const contractStatus = asWorkingContractStatus(room?.contract_status)
+  if (!room || !contractStatus) notFound()
 
   const [
     { data: messages },
@@ -294,6 +297,7 @@ export default async function ThreadPage({
                   .join(' · ')}
               </p>
             </div>
+            <ContractStatusBadge status={contractStatus} />
             {wait && <WaitMeter state={wait} />}
             {wait && <WaiveReply roomId={roomId} wait={wait} />}
             {/* Below 1280px the context column is hidden, so this is the only

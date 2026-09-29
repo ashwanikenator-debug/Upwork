@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import { useState } from 'react'
 
-import { ProfileAvatar } from '@/components/profile-avatar'
 import { activeFilterCount, inboxHref, WAIT_BANDS } from '@/lib/inbox-filters'
 import type { InboxData } from '@/lib/inbox-data'
 
@@ -25,7 +24,7 @@ import type { InboxData } from '@/lib/inbox-data'
  */
 export function FilterDrawer({ data }: { data: InboxData }) {
   const [open, setOpen] = useState(false)
-  const { filters, optionCount, profiles, members, rooms } = data
+  const { filters, optionCount, members, rooms } = data
   const count = activeFilterCount(filters)
 
   return (
@@ -63,7 +62,7 @@ export function FilterDrawer({ data }: { data: InboxData }) {
               <h2 className="flex-1 text-[14px] font-semibold tracking-[-0.018em]">Filter</h2>
               {count > 0 && (
                 <Link
-                  href={inboxHref(filters, { profile: null, user: null, wait: null, assignee: null })}
+                  href={inboxHref(filters, { user: null, wait: null, assignee: null })}
                   onClick={() => setOpen(false)}
                   className="text-[11.5px] text-soft underline underline-offset-2 hover:text-ink"
                 >
@@ -102,25 +101,6 @@ export function FilterDrawer({ data }: { data: InboxData }) {
                   />
                 ))}
               </Group>
-
-              {profiles.length > 1 && (
-                <Group title="Profile">
-                  {profiles.map((profile) => (
-                    <Option
-                      key={profile.profile_id}
-                      href={inboxHref(filters, {
-                        profile:
-                          filters.profile === profile.profile_id ? null : profile.profile_id,
-                      })}
-                      onNavigate={() => setOpen(false)}
-                      active={filters.profile === profile.profile_id}
-                      label={profile.profile_label}
-                      count={profile.room_count}
-                      avatar={{ id: profile.profile_id, label: profile.profile_label }}
-                    />
-                  ))}
-                </Group>
-              )}
 
               <Group title="Assigned to">
                 {/* Replaces the old "Mine" tab, which was a scope wearing a tab's
@@ -211,7 +191,6 @@ function Option({
   active,
   label,
   count,
-  avatar,
   radio = false,
 }: {
   href: string
@@ -219,7 +198,6 @@ function Option({
   active: boolean
   label: string
   count: number
-  avatar?: { id: string; label: string }
   radio?: boolean
 }) {
   return (
@@ -243,7 +221,6 @@ function Option({
           </svg>
         )}
       </span>
-      {avatar && <ProfileAvatar profileId={avatar.id} label={avatar.label} size="xs" />}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <span className="tabular shrink-0 text-[11px] text-faint">{count}</span>
     </Link>

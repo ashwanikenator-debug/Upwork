@@ -64,7 +64,7 @@ export function ProfileCard({
           </span>
         )}
         <span className="ml-auto text-xs text-faint">
-          <span className="tabular">{profile.room_count}</span> conversations ·{' '}
+          <span className="tabular">{profile.room_count}</span> active or paused ·{' '}
           <span className="tabular">{profile.member_count}</span> with access
         </span>
       </div>

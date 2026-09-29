@@ -1,5 +1,10 @@
 import type { AppUser } from '@/lib/database.types'
 import {
+  asWorkingContractStatus,
+  WORKING_CONTRACT_STATUSES,
+  type WorkingContractStatus,
+} from '@/lib/contract-status'
+import {
   activeFilterCount,
   inboxHref,
   INBOX_VIEWS,
@@ -43,7 +48,7 @@ export type { InboxFilters, InboxView }
 /**
  * How many conversations the inbox loads in one go.
  *
- * Deliberately larger than the agency's current 402 so nothing is silently
+ * Deliberately larger than the active-contract estate so nothing is silently
  * dropped. `truncated` goes true if we ever hit it, which is the signal to move
  * sorting and paging into the database rather than quietly under-reporting.
  */
@@ -56,6 +61,7 @@ export type InboxRoom = {
   snippet: string | null
   unread: number
   latestStoryAt: string | null
+  contractStatus: WorkingContractStatus
   /** When the portal last refreshed this room from Upwork. */
   fetchedAt: string
   wait: WaitState
@@ -122,7 +128,10 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     // below is what will tell us when we get there.
     supabase
       .from('up_rooms')
-      .select('room_id, room_name, topic, num_unread, latest_snippet, latest_story_at, fetched_at')
+      .select(
+        'room_id, room_name, topic, num_unread, latest_snippet, latest_story_at, fetched_at, contract_status',
+      )
+      .in('contract_status', [...WORKING_CONTRACT_STATUSES])
       .order('latest_story_at', { ascending: false, nullsFirst: false })
       .limit(ROOM_FETCH_LIMIT),
     supabase.from('v_room_wait').select('*'),
@@ -159,16 +168,20 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     }
   }
 
-  const decorated: InboxRoom[] = (rooms ?? []).map((room) => {
+  const decorated: InboxRoom[] = (rooms ?? []).flatMap((room) => {
+    const contractStatus = asWorkingContractStatus(room.contract_status)
+    if (!contractStatus) return []
+
     const assigneeId = assignedTo.get(room.room_id) ?? null
     const granted = coverage.get(room.room_id)
-    return {
+    return [{
       roomId: room.room_id,
       name: room.room_name ?? 'Conversation',
       topic: room.topic,
       snippet: room.latest_snippet,
       unread: room.num_unread,
       latestStoryAt: room.latest_story_at,
+      contractStatus,
       wait: waitState(waitByRoom.get(room.room_id), now),
       profile: firstProfile.get(room.room_id) ?? null,
       assignee: assigneeId
@@ -181,7 +194,7 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
       covered: (granted?.size ?? 0) > 0,
       mine: assigneeId === user.id || Boolean(granted?.has(user.id)),
       fetchedAt: room.fetched_at,
-    }
+    }]
   })
 
   // "Scoped" is everything the drawer's conditions allow. The tabs then slice it

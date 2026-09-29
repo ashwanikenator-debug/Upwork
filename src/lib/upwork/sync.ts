@@ -2,6 +2,7 @@ import 'server-only'
 
 import { createHash } from 'node:crypto'
 
+import { normalizeContractStatus } from '@/lib/contract-status'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { UpRoom } from '@/lib/database.types'
 import { allActiveProfiles, loadProfile } from './profiles'
@@ -529,7 +530,8 @@ function toRoomRow(room: Room): RoomRow {
   if (room.createdAtUpwork) row.created_at_upwork = room.createdAtUpwork
   if (room.lastVisitedAt) row.last_visited_at = room.lastVisitedAt
   if (room.contractId) row.contract_id = room.contractId
-  if (room.contractStatus) row.contract_status = room.contractStatus
+  const contractStatus = normalizeContractStatus(room.contractStatus)
+  if (contractStatus) row.contract_status = contractStatus
 
   return row
 }

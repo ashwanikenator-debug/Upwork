@@ -91,7 +91,10 @@ export function inboxHref(
 }
 
 export function activeFilterCount(filters: InboxFilters): number {
-  return [filters.profile, filters.user, filters.wait, filters.assignee].filter(Boolean).length
+  // Profile is a primary inbox scope with its own visible selector, not an
+  // advanced drawer condition. Counting it here made the funnel show “1” even
+  // when no drawer filter was active.
+  return [filters.user, filters.wait, filters.assignee].filter(Boolean).length
 }
 
 /** "Vansh Kapoor" → "Vansh K." — a 336px column has room for one surname letter. */

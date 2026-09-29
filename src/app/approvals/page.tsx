@@ -4,6 +4,7 @@ import { AppShell } from '@/components/app-shell'
 import { ApprovalCard } from '@/components/approval-card'
 import { requireUser } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
 
 /**
  * The queue of replies waiting to go out from this person's Upwork profile.
@@ -26,7 +27,10 @@ export default async function ApprovalsPage() {
 
   const [{ data: authors }, { data: rooms }] = await Promise.all([
     supabase.from('app_users').select('id, full_name, email'),
-    supabase.from('up_rooms').select('room_id, room_name, topic'),
+    supabase
+      .from('up_rooms')
+      .select('room_id, room_name, topic')
+      .in('contract_status', [...WORKING_CONTRACT_STATUSES]),
   ])
 
   const authorName = new Map(
@@ -35,6 +39,7 @@ export default async function ApprovalsPage() {
   const roomInfo = new Map(
     (rooms ?? []).map((r) => [r.room_id, { name: r.room_name, topic: r.topic }] as const),
   )
+  const workingList = list.filter((draft) => roomInfo.has(draft.room_id))
 
   return (
     <AppShell user={user}>
@@ -44,13 +49,13 @@ export default async function ApprovalsPage() {
         account, under your name — so the client sees the person they contracted with.
       </p>
 
-      {list.length === 0 ? (
+      {workingList.length === 0 ? (
         <div className="mt-6 rounded-[--radius] border bg-surface p-6 text-sm text-soft">
           Nothing waiting on you.
         </div>
       ) : (
         <div className="mt-6 space-y-3">
-          {list.map((draft) => {
+          {workingList.map((draft) => {
             const room = roomInfo.get(draft.room_id)
             return (
               <ApprovalCard

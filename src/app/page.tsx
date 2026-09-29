@@ -9,6 +9,7 @@ import { formatTime } from '@/lib/format'
 import { identityStyle } from '@/lib/identity'
 import { can } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
+import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
 
 /**
  * The operator's home: what needs attention right now, not a status report.
@@ -22,7 +23,10 @@ export default async function HomePage() {
 
   const [{ data: rooms }, { data: approvals }, { data: profiles }, { data: recent }] =
     await Promise.all([
-      supabase.from('up_rooms').select('room_id, num_unread, fetched_at'),
+      supabase
+        .from('up_rooms')
+        .select('room_id, num_unread, fetched_at')
+        .in('contract_status', [...WORKING_CONTRACT_STATUSES]),
       supabase
         .from('outbound_drafts')
         .select('id')
@@ -109,7 +113,7 @@ export default async function HomePage() {
           </div>
 
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
-            <Panel title="Identities" hint="Every Upwork profile the portal holds.">
+            <Panel title="Profiles" hint="Active and paused client conversations.">
               <ul className="space-y-2">
                 {(profiles ?? []).map((p) => (
                   <li key={p.profile_id}>
@@ -120,7 +124,9 @@ export default async function HomePage() {
                     >
                       <ProfileAvatar profileId={p.profile_id} label={p.profile_label} size="sm" />
                       <span className="truncate">{p.profile_label}</span>
-                      <span className="tabular ml-auto text-xs text-faint">{p.room_count}</span>
+                      <span className="tabular ml-auto text-xs text-faint">
+                        {p.room_count} open
+                      </span>
                       {p.unread_rooms > 0 && (
                         <span className="tabular rounded-full bg-[color:var(--identity)] px-1.5 text-[10px] font-medium text-white">
                           {p.unread_rooms}

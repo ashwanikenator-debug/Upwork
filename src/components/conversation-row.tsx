@@ -1,6 +1,8 @@
 import Link from 'next/link'
 
+import { ContractStatusBadge } from '@/components/contract-status-badge'
 import { ProfileAvatar } from '@/components/profile-avatar'
+import type { WorkingContractStatus } from '@/lib/contract-status'
 import { severityClass, WaitMeter } from '@/components/wait-meter'
 import type { WaitState } from '@/lib/wait'
 
@@ -27,6 +29,7 @@ export function ConversationRow({
   topic,
   snippet,
   unread,
+  contractStatus,
   profile,
   wait,
   assignee,
@@ -38,6 +41,7 @@ export function ConversationRow({
   topic: string | null
   snippet: string | null
   unread: number
+  contractStatus: WorkingContractStatus
   profile: { id: string; label: string } | null
   wait: WaitState
   /** Null means nobody owns it — a fault, not a neutral fact. */
@@ -86,6 +90,8 @@ export function ConversationRow({
       </div>
 
       <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
+        <ContractStatusBadge status={contractStatus} />
+
         {isUnread && (
           <span
             aria-label={`${unread} unread`}

@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
 import { serverEnv } from '@/lib/env'
 import { fetchHolidays, istDateOf, istHourOf, isWorkingDay } from '@/lib/holidays'
 import { countedWaitSeconds } from '@/lib/wait'
@@ -81,7 +82,10 @@ export async function runEndOfDayCheck(now: Date = new Date()): Promise<MissRun>
         .not('awaiting_since', 'is', null),
       supabase.from('assignments').select('target_id, assigned_to').eq('target_type', 'room'),
       supabase.from('app_users').select('id, full_name, email').eq('is_active', true),
-      supabase.from('up_rooms').select('room_id, room_name'),
+      supabase
+        .from('up_rooms')
+        .select('room_id, room_name')
+        .in('contract_status', [...WORKING_CONTRACT_STATUSES]),
     ])
 
   const assignee = new Map((assignments ?? []).map((a) => [a.target_id, a.assigned_to] as const))
@@ -93,6 +97,7 @@ export async function runEndOfDayCheck(now: Date = new Date()): Promise<MissRun>
 
   for (const state of states ?? []) {
     if (!state.awaiting_since) continue
+    if (!roomName.has(state.room_id)) continue
     examined++
 
     // Someone has to own it.

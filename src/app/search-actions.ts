@@ -3,6 +3,7 @@
 import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { can } from '@/lib/permissions'
+import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
 
 /**
  * Portal-wide search.
@@ -51,6 +52,7 @@ export async function searchPortal(rawQuery: string): Promise<SearchResults> {
     supabase
       .from('up_rooms')
       .select('room_id, room_name, topic, latest_snippet, latest_story_at')
+      .in('contract_status', [...WORKING_CONTRACT_STATUSES])
       .or(`room_name.ilike.${pattern},topic.ilike.${pattern},latest_snippet.ilike.${pattern}`)
       .order('latest_story_at', { ascending: false, nullsFirst: false })
       .limit(LIMIT + 1),

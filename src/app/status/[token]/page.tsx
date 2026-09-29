@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 
 import { AutoRefresh } from '@/components/auto-refresh'
+import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
 import { safeEqual } from '@/lib/crypto'
 import { serverEnv } from '@/lib/env'
 import { formatTime } from '@/lib/format'
@@ -68,7 +69,10 @@ export default async function StatusBoard({ params }: { params: Promise<{ token:
         .from('room_reply_state')
         .select('room_id, awaiting_since, last_outbound_at, attribution, all_unknown, waived_for')
         .not('awaiting_since', 'is', null),
-      supabase.from('up_rooms').select('room_id, room_name, topic'),
+      supabase
+        .from('up_rooms')
+        .select('room_id, room_name, topic')
+        .in('contract_status', [...WORKING_CONTRACT_STATUSES]),
       supabase.from('v_room_profiles').select('room_id, profile_label'),
       supabase.from('assignments').select('target_id, assigned_to').eq('target_type', 'room'),
       supabase.from('app_users').select('id, full_name, email'),
@@ -107,7 +111,7 @@ export default async function StatusBoard({ params }: { params: Promise<{ token:
         source: 'upwork' as const,
       }
     })
-    .filter((line) => line.wait.awaiting)
+    .filter((line) => roomById.has(line.roomId) && line.wait.awaiting)
 
   // WhatsApp rows are timed by the SAME wait logic rather than trusting a number
   // computed elsewhere, so both channels share one definition of "late".
