@@ -32,6 +32,7 @@ import { UpworkApiError, UpworkPolicyError, type ConnectedUser } from './types'
 
 const MCP_ENDPOINT = 'https://mcp.upwork.com/mcp'
 const PROTOCOL_VERSION = '2025-06-18'
+const MCP_REQUEST_TIMEOUT_MS = 45_000
 
 type JsonRpcResponse = {
   jsonrpc: '2.0'
@@ -63,18 +64,44 @@ async function parseResponse(response: Response): Promise<JsonRpcResponse> {
   const contentType = response.headers.get('content-type') ?? ''
 
   if (contentType.includes('text/event-stream')) {
-    const text = await response.text()
-    for (const line of text.split('\n')) {
-      if (!line.startsWith('data:')) continue
-      const payload = line.slice(5).trim()
-      if (!payload) continue
-      try {
-        const parsed = JSON.parse(payload) as JsonRpcResponse
-        if (parsed.result !== undefined || parsed.error !== undefined) return parsed
-      } catch {
-        // keep scanning; a stream can carry notifications we do not need
+    const reader = response.body?.getReader()
+    if (!reader) throw new UpworkApiError('MCP stream had no response body', null, true)
+
+    const decoder = new TextDecoder()
+    let buffered = ''
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        buffered += decoder.decode(value, { stream: !done })
+
+        const lines = buffered.split(/\r?\n/)
+        buffered = done ? '' : (lines.pop() ?? '')
+
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue
+          const payload = line.slice(5).trim()
+          if (!payload) continue
+          try {
+            const parsed = JSON.parse(payload) as JsonRpcResponse
+            if (parsed.result !== undefined || parsed.error !== undefined) {
+              // Streamable HTTP may leave the SSE connection open for future
+              // events. The matching JSON-RPC result completes this request;
+              // waiting for EOF would hold the entire sync lock indefinitely.
+              await reader.cancel()
+              return parsed
+            }
+          } catch {
+            // Keep scanning; a stream can carry notifications we do not need.
+          }
+        }
+
+        if (done) break
       }
+    } finally {
+      reader.releaseLock()
     }
+
     throw new UpworkApiError('MCP stream contained no JSON-RPC result', null, false)
   }
 
@@ -109,6 +136,7 @@ async function post(
     },
     body: JSON.stringify(body),
     cache: 'no-store',
+    signal: AbortSignal.timeout(MCP_REQUEST_TIMEOUT_MS),
   })
 
   const returnedSession = response.headers.get('mcp-session-id') ?? sessionId
