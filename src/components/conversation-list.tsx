@@ -130,10 +130,10 @@ export function ConversationList({
 
 function emptyLine(data: InboxData): string {
   if (activeFilterCount(data.filters) > 0) return 'Nothing matches these filters.'
-  if (data.filters.profile) return 'No active or paused conversations for this profile.'
   if (data.filters.view === 'waiting') return 'Nobody is waiting on a reply.'
   if (data.filters.view === 'unread') return 'Everything has been opened.'
   if (data.filters.view === 'mine') return 'Nothing is assigned to you yet.'
+  if (data.filters.profile) return 'No active or paused conversations for this profile.'
   return 'No active or paused conversations.'
 }
 

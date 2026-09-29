@@ -85,7 +85,7 @@ export function ProfileSwitcher({
             className="absolute left-2 right-2 top-[calc(100%+4px)] z-40 max-h-[min(360px,55vh)] overflow-y-auto rounded-[--radius] border border-line-strong bg-surface p-1.5 shadow-lg"
           >
             <ProfileOption
-              href={inboxHref(filters, { profile: null })}
+              href={inboxHref(filters, { profile: null, view: 'all' })}
               active={!filters.profile}
               label="All profiles"
               count={total}
@@ -95,7 +95,7 @@ export function ProfileSwitcher({
             {profiles.map((profile) => (
               <ProfileOption
                 key={profile.profile_id}
-                href={inboxHref(filters, { profile: profile.profile_id })}
+                href={inboxHref(filters, { profile: profile.profile_id, view: 'all' })}
                 active={filters.profile === profile.profile_id}
                 label={profile.profile_label}
                 count={profile.room_count}

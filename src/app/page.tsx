@@ -118,7 +118,7 @@ export default async function HomePage() {
                 {(profiles ?? []).map((p) => (
                   <li key={p.profile_id}>
                     <Link
-                      href={`/inbox?profile=${p.profile_id}`}
+                      href={`/inbox?view=all&profile=${p.profile_id}`}
                       style={identityStyle(p.profile_id)}
                       className="flex items-center gap-2.5 text-sm transition-colors hover:text-ink"
                     >
