@@ -88,6 +88,12 @@ export const SELF_IMPOSED = {
    */
   proposalRefreshMinutes: 60,
 
+  /** Contract type and weekly limits change slowly; refresh alongside proposals. */
+  contractRefreshMinutes: 360,
+
+  /** Five ten-row pages cover the current estate while preserving sync headroom. */
+  contractPagesPerRefresh: 5,
+
   /** Mirror rows are refetched well before the ToS ceiling. */
   cacheMaxAgeHours: 12,
 

@@ -6,7 +6,7 @@
  * (up_*) land in Phase 3 with the sync worker.
  */
 
-export type AppRole = 'owner' | 'manager' | 'team_lead' | 'bidder'
+export type AppRole = 'owner' | 'manager' | 'team_lead' | 'team_member' | 'bidder'
 export type AssignmentTarget = 'room' | 'job'
 export type DraftStatus = 'draft' | 'in_review' | 'submitted' | 'discarded'
 
@@ -272,6 +272,37 @@ export type OutboundDraft = {
   updated_at: string
 }
 
+export type UpContract = {
+  contract_id: string
+  org_uid: string
+  title: string | null
+  client_name: string | null
+  status: string | null
+  contract_type: string | null
+  contract_kind: string | null
+  hourly_rate: number | null
+  weekly_hours_limit: number | null
+  weekly_charge_amount: number | null
+  currency: string | null
+  started_at: string | null
+  ended_at: string | null
+  fetched_at: string
+}
+
+export type RoomContractView = {
+  room_id: string
+  contract_id: string
+  title: string | null
+  client_name: string | null
+  status: string | null
+  contract_type: string | null
+  contract_kind: string | null
+  hourly_rate: number | null
+  weekly_hours_limit: number | null
+  weekly_charge_amount: number | null
+  currency: string | null
+}
+
 export type RoomParticipant = {
   room_id: string
   user_id: string
@@ -386,6 +417,14 @@ export type Database = {
       activity_log: Table<ActivityLog, Omit<Partial<ActivityLog>, 'id' | 'created_at'>>
       up_rooms: Table<UpRoom, Partial<UpRoom> & Pick<UpRoom, 'room_id' | 'org_uid'>>
       up_messages: Table<UpMessage, Partial<UpMessage> & Pick<UpMessage, 'story_id' | 'room_id'>>
+      up_contracts: Table<
+        UpContract,
+        Partial<UpContract> & Pick<UpContract, 'contract_id' | 'org_uid'>
+      >
+      sync_refresh_state: Table<
+        { dataset: string; org_uid: string; fetched_at: string },
+        { dataset: string; org_uid: string; fetched_at?: string }
+      >
       assignments: Table<
         Assignment,
         Partial<Assignment> & Pick<Assignment, 'target_type' | 'target_id' | 'assigned_to'>
@@ -482,6 +521,7 @@ export type Database = {
       v_followups: { Row: FollowupView; Relationships: [] }
       v_sync_gaps: { Row: SyncGaps; Relationships: [] }
       v_activity: { Row: ActivityView; Relationships: [] }
+      v_room_contracts: { Row: RoomContractView; Relationships: [] }
     }
     Functions: {
       bump_sync_budget: {

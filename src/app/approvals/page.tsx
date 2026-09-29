@@ -7,10 +7,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
 
 /**
- * The queue of replies waiting to go out from this person's Upwork profile.
+ * The queue of replies waiting for this person to review and send.
  *
- * Only the addressed member sees their own queue — not managers, not owners.
- * The person whose name goes on the message is the one who decides to send it.
+ * Only the selected approver sees their queue. Team-member drafts are addressed
+ * to a team lead; profile-review drafts remain addressed to a profile holder.
  */
 export default async function ApprovalsPage() {
   const user = await requireUser()
@@ -45,8 +45,8 @@ export default async function ApprovalsPage() {
     <AppShell user={user}>
       <h1 className="text-2xl font-semibold tracking-tight">Approvals</h1>
       <p className="mt-1 max-w-2xl text-sm text-soft">
-        Replies your teammates wrote for your Upwork profile. Approving sends the message from your
-        account, under your name — so the client sees the person they contracted with.
+        Replies your teammates submitted for review. Read the conversation, then approve and send
+        or decline with feedback. Every decision is recorded in the activity log.
       </p>
 
       {workingList.length === 0 ? (
@@ -76,8 +76,7 @@ export default async function ApprovalsPage() {
       )}
 
       <p className="mt-6 text-xs text-soft">
-        You are the only person who can approve these — a manager cannot send from your profile on
-        your behalf. Read them before approving:{' '}
+        You are the selected approver for these replies. Read the full context before sending:{' '}
         <Link href="/inbox" className="underline underline-offset-2">
           open the conversation
         </Link>{' '}

@@ -169,6 +169,36 @@ exception
 end $$;
 reset role;
 
+-- ----------------------------------------------------------- team_member role
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('55555555-5555-5555-5555-555555555555','member@agency.com','{"full_name":"Em Member"}');
+update public.app_users set role='team_member' where email='member@agency.com';
+
+insert into public.up_rooms (room_id, org_uid, room_name, contract_id, contract_status)
+values ('room_member','org1','Client D','contract_member','ACTIVE');
+insert into public.assignments (target_type, target_id, assigned_to, assigned_by)
+values ('room','room_member','55555555-5555-5555-5555-555555555555',
+        '11111111-1111-1111-1111-111111111111');
+insert into public.up_contracts
+  (contract_id, org_uid, title, client_name, status, contract_type,
+   weekly_hours_limit, hourly_rate, currency)
+values
+  ('contract_member','org1','SEO support','Client D','ACTIVE','HOURLY',20,15,'USD');
+
+set role authenticated;
+set request.jwt.claim.sub = '55555555-5555-5555-5555-555555555555';
+select pg_temp.check('team_member inbox scope is assigned-only',
+  public.inbox_scope(), 'assigned');
+select pg_temp.check('team_member sees only the assigned client thread',
+  (select count(*) from public.up_rooms), 1::bigint);
+select pg_temp.check('team_member cannot read agency-wide contracts',
+  (select count(*) from public.up_contracts), 0::bigint);
+select pg_temp.check('team_member sees contract context for their assigned thread',
+  (select weekly_hours_limit from public.v_room_contracts where room_id='room_member'), 20::numeric);
+select pg_temp.check('team_member cannot use delivery data',
+  public.can_use_delivery_data(), false);
+reset role;
+
 -- A bidder is still scoped to their own work.
 set role authenticated;
 set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
@@ -195,6 +225,16 @@ insert into public.upwork_profiles
 values
   ('aaaaaaaa-0000-0000-0000-000000000001','Gayatri','up_g','org1','c','i','t','c','i','t'),
   ('aaaaaaaa-0000-0000-0000-000000000002','Shivam','up_s','org1','c','i','t','c','i','t');
+
+do $$ begin
+  insert into public.profile_grants (profile_id, user_id, can_send)
+  values ('aaaaaaaa-0000-0000-0000-000000000001',
+          '55555555-5555-5555-5555-555555555555', false);
+  raise exception 'FAIL  team_member whole-profile grant was NOT blocked';
+exception when sqlstate 'P0001' then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  raise notice 'PASS  team_member whole-profile grant blocked (%)', sqlerrm;
+end $$;
 
 -- Gayatri's profile reaches room_ada; Shivam's reaches room_bo.
 insert into public.room_profiles (room_id, profile_id) values
@@ -358,6 +398,8 @@ set role authenticated;
 set request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
 select pg_temp.check('manager sees a lead''s activity',
   public.can_see_activity_of('44444444-4444-4444-4444-444444444444'), true);
+select pg_temp.check('manager sees a team member''s activity',
+  public.can_see_activity_of('55555555-5555-5555-5555-555555555555'), true);
 select pg_temp.check('manager sees system activity',
   public.can_see_activity_of(null), true);
 select pg_temp.check('manager cannot see the owner''s activity',

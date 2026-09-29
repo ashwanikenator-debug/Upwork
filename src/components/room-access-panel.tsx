@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 
 import { grantRoom, revokeRoomGrant } from '@/app/profiles/actions'
 
-type Member = { id: string; full_name: string | null; email: string }
+type Member = { id: string; full_name: string | null; email: string; role: string }
 type ProfileOption = { id: string; label: string }
 type Grant = { userId: string; canSend: boolean; viaProfile: string; perChat: boolean }
 
@@ -37,6 +37,7 @@ export function RoomAccessPanel({
 
   const byUser = new Map(grants.map((g) => [g.userId, g]))
   const available = members.filter((m) => !byUser.has(m.id))
+  const selectedIsTeamMember = members.find((m) => m.id === userId)?.role === 'team_member'
 
   function run(fn: () => Promise<{ error?: string; ok?: boolean }>) {
     setError(null)
@@ -58,11 +59,17 @@ export function RoomAccessPanel({
 
         {grants.map((g) => {
           const member = members.find((m) => m.id === g.userId)
+          const accessLabel =
+            member?.role === 'team_member'
+              ? 'draft + lead approval'
+              : g.canSend
+                ? 'can reply'
+                : 'read only'
           return (
             <li key={g.userId} className="flex items-center gap-2 text-xs">
               <span className="truncate">{member?.full_name || member?.email || g.userId}</span>
               <span className="shrink-0 text-[10px] text-soft">
-                {g.canSend ? 'can reply' : 'read only'} · {g.perChat ? 'this chat' : g.viaProfile}
+                {accessLabel} · {g.perChat ? 'this chat' : g.viaProfile}
               </span>
               {canManage && g.perChat && (
                 <button
@@ -84,7 +91,7 @@ export function RoomAccessPanel({
           onSubmit={(e) => {
             e.preventDefault()
             if (!userId || !profileId) return
-            run(() => grantRoom(roomId, userId, profileId, canSend))
+            run(() => grantRoom(roomId, userId, profileId, selectedIsTeamMember ? false : canSend))
           }}
           className="mt-3 space-y-1.5 border-t pt-3"
         >
@@ -119,10 +126,18 @@ export function RoomAccessPanel({
             </select>
           )}
 
-          <label className="flex items-center gap-1.5 text-xs text-soft">
-            <input type="checkbox" checked={canSend} onChange={(e) => setCanSend(e.target.checked)} />
-            can reply, not just read
-          </label>
+          {selectedIsTeamMember ? (
+            <p className="text-xs text-soft">Replies require team-lead approval.</p>
+          ) : (
+            <label className="flex items-center gap-1.5 text-xs text-soft">
+              <input
+                type="checkbox"
+                checked={canSend}
+                onChange={(e) => setCanSend(e.target.checked)}
+              />
+              can reply, not just read
+            </label>
+          )}
 
           <button
             type="submit"

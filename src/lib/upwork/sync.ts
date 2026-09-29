@@ -13,7 +13,13 @@ import type { DirectionSource } from './direction'
 import { replyStateRow } from './reply-state'
 import { inferDirection } from './direction'
 import { SELF_IMPOSED } from './limits'
-import { UpworkPolicyError, type CallPriority, type Message, type Room } from './types'
+import {
+  UpworkPolicyError,
+  type CallPriority,
+  type Contract,
+  type Message,
+  type Room,
+} from './types'
 
 /**
  * Pulling conversations from every connected Upwork profile.
@@ -42,6 +48,8 @@ export type SyncResult = {
   attributed: number
   /** Proposals refreshed. Hourly at most, so usually zero. */
   proposals: number
+  /** Active or paused contracts refreshed. Hourly at most. */
+  contracts: number
   skipped: string[]
   failures: string[]
 }
@@ -69,6 +77,7 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
     messages: 0,
     attributed: 0,
     proposals: 0,
+    contracts: 0,
     skipped: [],
     failures: [],
   }
@@ -218,6 +227,69 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
           )
           result.proposals += proposals.length
         }
+      }
+
+      // Contract terms are the reliable source for hourly/fixed/weekly labels
+      // and hour limits. Offset pagination matters: this agency has profiles
+      // with more than the tool's ten-contract page size.
+      if (await contractsAreStale(acting.orgUid)) {
+        const contracts: Contract[] = []
+        const pageSize = 10
+
+        for (
+          let offset = 0;
+          offset < pageSize * SELF_IMPOSED.contractPagesPerRefresh;
+          offset += pageSize
+        ) {
+          const batch = await mcpTransport.listContracts(acting, {
+            statuses: ['ACTIVE', 'PAUSED'],
+            limit: pageSize,
+            offset,
+            priority,
+          })
+          contracts.push(...batch)
+          if (batch.length < pageSize) break
+        }
+
+        const uniqueContracts = [...new Map(
+          contracts.filter((contract) => contract.contractId).map((contract) => [contract.contractId, contract]),
+        ).values()]
+        const detailedContracts: Contract[] = []
+
+        for (const summary of uniqueContracts) {
+          try {
+            detailedContracts.push(
+              (await mcpTransport.getContract(acting, summary.contractId, { priority })) ?? summary,
+            )
+          } catch (err) {
+            // Search still gives the client, title and status. Keep that useful
+            // subset rather than losing every contract because one detail read
+            // failed; the next six-hour refresh will try the terms again.
+            detailedContracts.push(summary)
+            result.failures.push(
+              `${profile.label}: contract terms unavailable for one contract (${err instanceof Error ? err.message : String(err)})`,
+            )
+          }
+        }
+
+        if (detailedContracts.length > 0) {
+          await supabase.from('up_contracts').upsert(
+            detailedContracts.map(toContractRow),
+            { onConflict: 'contract_id' },
+          )
+          result.contracts += detailedContracts.length
+        }
+
+        // Persist the attempt even when an org has no current contracts; an
+        // empty response must not turn an hourly read into a once-a-minute one.
+        await supabase.from('sync_refresh_state').upsert(
+          {
+            dataset: 'contracts',
+            org_uid: acting.orgUid,
+            fetched_at: new Date().toISOString(),
+          },
+          { onConflict: 'dataset,org_uid' },
+        )
       }
     } catch (err) {
       // A budget refusal is not a failure — it is the limiter doing its job, and
@@ -555,6 +627,25 @@ function toMessageRow(message: Message) {
   }
 }
 
+function toContractRow(contract: Contract) {
+  return {
+    contract_id: contract.contractId,
+    org_uid: contract.orgUid,
+    title: contract.title,
+    client_name: contract.clientName,
+    status: contract.status,
+    contract_type: contract.contractType,
+    contract_kind: contract.contractKind,
+    hourly_rate: contract.hourlyRate,
+    weekly_hours_limit: contract.weeklyHoursLimit,
+    weekly_charge_amount: contract.weeklyChargeAmount,
+    currency: contract.currency,
+    started_at: contract.startedAt,
+    ended_at: contract.endedAt,
+    fetched_at: new Date().toISOString(),
+  }
+}
+
 
 /**
  * Has the proposal list gone stale for this org?
@@ -576,4 +667,18 @@ async function proposalsAreStale(orgUid: string): Promise<boolean> {
 
   const ageMinutes = (Date.now() - Date.parse(data.fetched_at)) / 60_000
   return ageMinutes >= SELF_IMPOSED.proposalRefreshMinutes
+}
+
+async function contractsAreStale(orgUid: string): Promise<boolean> {
+  const { data } = await createAdminClient()
+    .from('sync_refresh_state')
+    .select('fetched_at')
+    .eq('dataset', 'contracts')
+    .eq('org_uid', orgUid)
+    .maybeSingle()
+
+  if (!data?.fetched_at) return true
+
+  const ageMinutes = (Date.now() - Date.parse(data.fetched_at)) / 60_000
+  return ageMinutes >= SELF_IMPOSED.contractRefreshMinutes
 }

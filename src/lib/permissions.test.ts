@@ -26,6 +26,21 @@ test('inbox scope differs per role', () => {
   assert.equal(inboxScope(as('manager')), 'all')
   assert.equal(inboxScope(as('bidder')), 'assigned_or_unassigned')
   assert.equal(inboxScope(as('team_lead')), 'assigned')
+  assert.equal(inboxScope(as('team_member')), 'assigned')
+})
+
+test('team members are thread-only drafters and can never send directly', () => {
+  assert.equal(inboxScope(as('team_member')), 'assigned')
+  assert.equal(can(as('team_member'), 'inbox:draft'), true)
+  assert.equal(can(as('team_member'), 'inbox:send'), false)
+  assert.equal(can(as('team_member'), 'inbox:read_all'), false)
+  assert.equal(can(as('team_member'), 'inbox:read_unassigned'), false)
+  assert.equal(can(as('team_member'), 'inbox:assign_team'), false)
+})
+
+test('team leads can route visible threads without receiving full assignment powers', () => {
+  assert.equal(can(as('team_lead'), 'inbox:assign_team'), true)
+  assert.equal(can(as('team_lead'), 'inbox:assign'), false)
 })
 
 test('team lead has NO administrative or delivery access', () => {
@@ -50,7 +65,7 @@ test('team lead is not simply a rung below a bidder', () => {
 
 test('only the owner can change roles', () => {
   assert.equal(can(as('owner'), 'roles:manage'), true)
-  for (const role of ['manager', 'team_lead', 'bidder'] as AppRole[]) {
+  for (const role of ['manager', 'team_lead', 'team_member', 'bidder'] as AppRole[]) {
     assert.equal(can(as(role), 'roles:manage'), false, `${role} must not manage roles`)
   }
 })
@@ -70,8 +85,9 @@ test('every role is labelled and offerable', () => {
   for (const role of ALL_ROLES) {
     assert.ok(ROLE_LABELS[role], `${role} needs a label`)
   }
-  assert.equal(ALL_ROLES.length, 4)
+  assert.equal(ALL_ROLES.length, 5)
   assert.ok(ALL_ROLES.includes('team_lead'))
+  assert.ok(ALL_ROLES.includes('team_member'))
 })
 
 test('an unknown role grants nothing', () => {

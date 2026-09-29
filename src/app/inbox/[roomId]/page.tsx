@@ -5,6 +5,7 @@ import { AppShell } from '@/components/app-shell'
 import { AutoPull } from '@/components/auto-pull'
 import { AutoRefresh } from '@/components/auto-refresh'
 import { Composer } from '@/components/composer'
+import { ContractBadge, ContractSummary } from '@/components/contract-summary'
 import { ContractStatusBadge } from '@/components/contract-status-badge'
 import { DetailsSheet } from '@/components/details-sheet'
 import { DraftComposer } from '@/components/draft-composer'
@@ -80,6 +81,7 @@ export default async function ThreadPage({
     { data: proposals },
     { data: followup },
     { data: pendingDrafts },
+    { data: contract },
   ] = await Promise.all([
       supabase
         .from('up_messages')
@@ -95,7 +97,7 @@ export default async function ThreadPage({
         .eq('target_type', 'room')
         .eq('target_id', roomId)
         .order('created_at', { ascending: false }),
-      supabase.from('app_users').select('id, full_name, email').eq('is_active', true),
+      supabase.from('app_users').select('id, full_name, email, role').eq('is_active', true),
       supabase
         .from('assignments')
         .select('assigned_to')
@@ -134,6 +136,11 @@ export default async function ThreadPage({
         .eq('room_id', roomId)
         .eq('status', 'pending')
         .order('created_at', { ascending: true }),
+      supabase
+        .from('v_room_contracts')
+        .select('*')
+        .eq('room_id', roomId)
+        .maybeSingle(),
     ])
 
   // One row per MEMBER. The view unions profile and per-chat grants, so someone
@@ -182,6 +189,13 @@ export default async function ThreadPage({
   const hasRoomAccess = Boolean(myGrant?.can_send)
   const canSend =
     can(user, 'inbox:send') && allowedWriteTools().has('send_message') && hasRoomAccess
+  const canDraft = can(user, 'inbox:draft')
+  const canAssignThread = can(user, 'inbox:assign') || can(user, 'inbox:assign_team')
+  const assignableMembers =
+    user.role === 'team_lead' ? (members ?? []).filter((m) => m.role === 'team_member') : (members ?? [])
+  const approvers = participantList
+    .filter((p) => p.can_send && (user.role !== 'team_member' || p.role === 'team_lead'))
+    .map((p) => ({ id: p.user_id, name: p.full_name || p.email }))
 
   const blockedReason = !can(user, 'inbox:send')
     ? 'Your role cannot send replies.'
@@ -224,16 +238,17 @@ export default async function ThreadPage({
   // column on a wide screen can never drift apart.
   const contextPanels = (
     <>
+            <ContractSummary contract={contract} />
             <JobPost match={jobMatch} />
 
             <FollowUp roomId={roomId} existing={followup ?? null} />
 
             <ThreadSidebar
               roomId={roomId}
-              members={members ?? []}
+              members={assignableMembers}
               assignedTo={assignment?.assigned_to ?? null}
               currentUserId={user.id}
-              canAssign={can(user, 'inbox:assign')}
+              canAssign={canAssignThread}
               participantIds={participantList.map((p) => p.user_id)}
             />
 
@@ -298,6 +313,7 @@ export default async function ThreadPage({
               </p>
             </div>
             <ContractStatusBadge status={contractStatus} />
+            <ContractBadge contract={contract} />
             {wait && <WaitMeter state={wait} />}
             {wait && <WaiveReply roomId={roomId} wait={wait} />}
             {/* Below 1280px the context column is hidden, so this is the only
@@ -363,21 +379,21 @@ export default async function ThreadPage({
               // draft flow, different reason — and said before you type, not after.
               <DraftComposer
                 roomId={roomId}
-                approvers={participantList.map((p) => ({
-                  id: p.user_id,
-                  name: p.full_name || p.email,
-                }))}
+                approvers={approvers}
                 reason={`${actingProfile?.label ?? 'This profile'} reviews replies before they go out, so this goes to their approvals queue.`}
               />
-            ) : can(user, 'inbox:send') && !hasRoomAccess ? (
+            ) : user.role === 'team_member' && canDraft ? (
+              <DraftComposer
+                roomId={roomId}
+                approvers={approvers}
+                reason="Your role prepares replies for a team lead to review. You cannot send directly."
+              />
+            ) : canDraft && !hasRoomAccess ? (
               // They may reply, but not from their own profile in this thread —
               // so offer to write it for someone who can send it.
               <DraftComposer
                 roomId={roomId}
-                approvers={participantList.map((p) => ({
-                  id: p.user_id,
-                  name: p.full_name || p.email,
-                }))}
+                approvers={approvers}
                 reason="You cannot send in this conversation from a profile you hold."
               />
             ) : (

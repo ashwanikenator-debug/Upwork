@@ -43,7 +43,7 @@ export function ApprovalCard({
         return
       }
       setFailed(false)
-      setResult('Sent to the client from your profile.')
+      setResult('Approved and sent to the client.')
     })
   }
 

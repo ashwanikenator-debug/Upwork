@@ -31,7 +31,8 @@ export default async function TeamPage() {
   const user = await requireCapability('team:manage')
   const supabase = await createClient()
 
-  const [{ data, error }, { data: grants }, { data: profiles }] = await Promise.all([
+  const [{ data, error }, { data: grants }, { data: profiles }, { data: assignments }] =
+    await Promise.all([
     supabase
       .from('app_users')
       .select('id, email, full_name, role, is_active')
@@ -39,6 +40,7 @@ export default async function TeamPage() {
       .order('email', { ascending: true }),
     supabase.from('profile_grants').select('user_id, profile_id, can_send'),
     supabase.from('v_profiles').select('id, label'),
+    supabase.from('assignments').select('assigned_to, target_id').eq('target_type', 'room'),
   ])
 
   const members = (data ?? []) as Member[]
@@ -56,7 +58,10 @@ export default async function TeamPage() {
   }
 
   const withoutAccess = members.filter(
-    (m) => m.is_active && (accessByUser.get(m.id) ?? []).length === 0,
+    (m) =>
+      m.is_active &&
+      (accessByUser.get(m.id) ?? []).length === 0 &&
+      !(assignments ?? []).some((a) => a.assigned_to === m.id),
   )
 
   return (
@@ -93,13 +98,16 @@ export default async function TeamPage() {
               <tr className="text-[11px] uppercase tracking-[0.1em] text-faint">
                 <th className="px-4 py-2.5 font-medium">Member</th>
                 <th className="px-4 py-2.5 font-medium">Role</th>
-                <th className="px-4 py-2.5 font-medium">Profile access</th>
+                <th className="px-4 py-2.5 font-medium">Conversation access</th>
                 <th className="px-4 py-2.5 font-medium">Manage</th>
               </tr>
             </thead>
             <tbody>
               {members.map((m) => {
                 const access = accessByUser.get(m.id) ?? []
+                const assignedCount = (assignments ?? []).filter(
+                  (a) => a.assigned_to === m.id,
+                ).length
                 return (
                   <tr
                     key={m.id}
@@ -124,7 +132,12 @@ export default async function TeamPage() {
                     </td>
 
                     <td className="px-4 py-3 align-top">
-                      {access.length === 0 ? (
+                      {m.role === 'team_member' ? (
+                        <span className="text-xs text-soft">
+                          <span className="tabular font-medium text-ink">{assignedCount}</span>{' '}
+                          assigned client thread{assignedCount === 1 ? '' : 's'} · approval required
+                        </span>
+                      ) : access.length === 0 ? (
                         <Link
                           href="/profiles"
                           className="text-xs text-warn underline underline-offset-2"

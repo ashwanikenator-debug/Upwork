@@ -8,11 +8,11 @@ import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
 type Approver = { id: string; name: string }
 
 /**
- * Composing a reply for someone else's profile to send.
+ * Composing a reply for another teammate to review and send.
  *
  * Shown when the signed-in member cannot post to this conversation from their
- * own Upwork account. They write it; the profile owner approves; the client
- * sees the owner's name.
+ * own Upwork account. Team members always use this path and can address only a
+ * team lead; other roles may use it when a profile has review enabled.
  */
 export function DraftComposer({
   roomId,
@@ -36,11 +36,10 @@ export function DraftComposer({
   if (approvers.length === 0) {
     return (
       <div className="rounded-[--radius] border bg-surface p-4 text-sm">
-        <p className="font-medium text-stop">Nobody can reply here yet</p>
+        <p className="font-medium text-stop">No eligible approver yet</p>
         <p className="mt-1 text-soft">
-          {reason} No connected teammate is a participant in this conversation either, so there is
-          no profile it could be sent from. Add someone to the thread on Upwork, then have them
-          press Refresh here.
+          {reason} A team lead with permission to send in this conversation must be given profile
+          or chat access before a draft can be submitted.
         </p>
       </div>
     )
@@ -86,10 +85,10 @@ export function DraftComposer({
 
   return (
     <form onSubmit={submit} className="rounded-[--radius] border bg-surface p-4">
-      <p className="text-sm font-medium">Write a reply for a teammate to send</p>
+      <p className="text-sm font-medium">Write a reply for approval</p>
       <p className="mt-1 text-xs text-soft">
-        {reason} Write it here and it goes out from their profile once they approve — the client
-        only ever sees their name.
+        {reason} Write it here and it goes to the selected approver. Nothing reaches the client
+        until they approve it.
       </p>
 
       <textarea
@@ -109,7 +108,7 @@ export function DraftComposer({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="text-xs text-soft" htmlFor="approver">
-          Send from
+          Approver / send from
         </label>
         <select
           id="approver"

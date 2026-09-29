@@ -10,14 +10,14 @@ export function InviteMember({ canCreateOwner }: { canCreateOwner: boolean }) {
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
-  const [role, setRole] = useState<AppRole>('bidder')
+  const [role, setRole] = useState<AppRole>('team_member')
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<{ email: string; tempPassword: string } | null>(null)
   const [pending, startTransition] = useTransition()
 
   const roles: AppRole[] = canCreateOwner
-    ? ['bidder', 'team_lead', 'manager', 'owner']
-    : ['bidder', 'team_lead', 'manager']
+    ? ['team_member', 'team_lead', 'bidder', 'manager', 'owner']
+    : ['team_member', 'team_lead', 'bidder', 'manager']
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -33,7 +33,7 @@ export function InviteMember({ canCreateOwner }: { canCreateOwner: boolean }) {
         setCreated({ email: result.email!, tempPassword: result.tempPassword })
         setEmail('')
         setFullName('')
-        setRole('bidder')
+        setRole('team_member')
       }
     })
   }

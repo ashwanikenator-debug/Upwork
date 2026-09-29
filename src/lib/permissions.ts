@@ -23,8 +23,12 @@ export type Capability =
   | 'inbox:read_unassigned'
   /** Reply to clients from the portal. */
   | 'inbox:send'
+  /** Prepare a reply that must be approved before it is sent. */
+  | 'inbox:draft'
   /** Route a conversation to a teammate. */
   | 'inbox:assign'
+  /** Route visible conversations to team members, without broader board access. */
+  | 'inbox:assign_team'
   /** Roster: add members, deactivate them. */
   | 'team:manage'
   /** Change someone's role. Owner only. */
@@ -37,6 +41,7 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
     'inbox:read_all',
     'inbox:read_unassigned',
     'inbox:send',
+    'inbox:draft',
     'inbox:assign',
     'team:manage',
     'roles:manage',
@@ -48,6 +53,7 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
     'inbox:read_all',
     'inbox:read_unassigned',
     'inbox:send',
+    'inbox:draft',
     'inbox:assign',
     'team:manage',
     'ops:read',
@@ -56,10 +62,14 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
   // Strictly their own conversations, and nothing else in the product. Note
   // they hold NEITHER read capability: an unassigned conversation is invisible
   // to them until someone with a wider scope routes it.
-  team_lead: ['inbox:send'],
+  team_lead: ['inbox:send', 'inbox:draft', 'inbox:assign_team'],
+
+  // Thread-scoped by design. A team member can read only the conversations
+  // routed to them and every reply must go through a team lead.
+  team_member: ['inbox:draft'],
 
   // Their own conversations plus anything unclaimed, so nothing sits unseen.
-  bidder: ['inbox:read_unassigned', 'inbox:send'],
+  bidder: ['inbox:read_unassigned', 'inbox:send', 'inbox:draft'],
 }
 
 export function can(user: Pick<AppUser, 'role'>, capability: Capability): boolean {
@@ -96,15 +106,24 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   owner: 'Owner',
   manager: 'Manager',
   team_lead: 'Team lead',
+  team_member: 'Team member',
   bidder: 'Bidder',
 }
 
 export const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
   owner: 'Full access, and the only role that can change roles.',
   manager: 'All conversations and the roster. Cannot change roles.',
-  team_lead: 'Only conversations assigned to them, and can reply. Nothing else.',
+  team_lead: 'Assigned conversations, replies, approvals, and routing work to team members.',
+  team_member:
+    'Only individually assigned client threads. Can draft replies; a team lead must approve and send.',
   bidder: 'Their conversations plus any that nobody has claimed yet.',
 }
 
 /** Every role, in the order they should be offered in a picker. */
-export const ALL_ROLES: readonly AppRole[] = ['owner', 'manager', 'team_lead', 'bidder']
+export const ALL_ROLES: readonly AppRole[] = [
+  'owner',
+  'manager',
+  'team_lead',
+  'team_member',
+  'bidder',
+]

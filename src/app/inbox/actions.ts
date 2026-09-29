@@ -18,6 +18,7 @@ import { mcpTransport } from '@/lib/upwork/transport-mcp'
 import { MESSAGE_MAX_LENGTH, UpworkPolicyError, type PendingUpload } from '@/lib/upwork/types'
 import { inferDirection } from '@/lib/upwork/direction'
 import { countedWaitSeconds, waitLevel } from '@/lib/wait'
+import { can } from '@/lib/permissions'
 import type { Message } from '@/lib/upwork/types'
 
 /**
@@ -227,18 +228,52 @@ export async function sendReply(
 
 /** Assign a conversation to a teammate. Portal-only; Upwork never sees this. */
 export async function assignRoom(roomId: string, assignedTo: string | null) {
-  const user = await requireCapability('inbox:assign')
+  const user = await requireUser()
+  if (!can(user, 'inbox:assign') && !can(user, 'inbox:assign_team')) {
+    return { error: 'Your role cannot assign conversations.' }
+  }
+
+  // A lead may route only a conversation they can already see, and only to a
+  // team member. The action uses the service client for the write, so repeat
+  // these checks here rather than trusting what the picker happened to show.
+  if (user.role === 'team_lead') {
+    const memberClient = await createClient()
+    const { data: visibleRoom } = await memberClient
+      .from('up_rooms')
+      .select('room_id')
+      .eq('room_id', roomId)
+      .maybeSingle()
+    if (!visibleRoom) return { error: 'You can assign only conversations visible to you.' }
+
+    if (assignedTo) {
+      const { data: target } = await createAdminClient()
+        .from('app_users')
+        .select('role, is_active')
+        .eq('id', assignedTo)
+        .maybeSingle()
+      if (target?.role !== 'team_member' || !target.is_active) {
+        return { error: 'A team lead can assign conversations only to active team members.' }
+      }
+    }
+  }
+
   const supabase = createAdminClient()
 
   if (assignedTo) {
-    await supabase
+    const { error } = await supabase
       .from('assignments')
       .upsert(
         { target_type: 'room', target_id: roomId, assigned_to: assignedTo, assigned_by: user.id },
         { onConflict: 'target_type,target_id' },
       )
+    if (error) return { error: error.message }
   } else {
-    await supabase.from('assignments').delete().eq('target_type', 'room').eq('target_id', roomId)
+    const { error } = await supabase
+      .from('assignments')
+      .delete()
+      .eq('target_type', 'room')
+      .eq('target_id', roomId)
+    if (error) return { error: error.message }
   }
 
   await logActivity({

@@ -32,7 +32,7 @@ export async function createDraft(input: {
   body: string
   note?: string
 }) {
-  const user = await requireCapability('inbox:send')
+  const user = await requireCapability('inbox:draft')
 
   const body = input.body.trim()
   if (!body) return { error: 'Nothing to send' }
@@ -43,6 +43,20 @@ export async function createDraft(input: {
   }
 
   const supabase = createAdminClient()
+
+  // A team member cannot nominate a manager, owner or another member to bypass
+  // the requested review chain. Their draft must terminate at an active lead.
+  if (user.role === 'team_member') {
+    const { data: approver } = await supabase
+      .from('app_users')
+      .select('role, is_active')
+      .eq('id', input.ownerId)
+      .maybeSingle()
+
+    if (approver?.role !== 'team_lead' || !approver.is_active) {
+      return { error: 'A team member must send every draft to an active team lead for approval.' }
+    }
+  }
 
   // The approver must genuinely be able to send there, or the draft can never
   // be delivered and we would be queueing something into a dead end.
@@ -101,6 +115,15 @@ export async function approveDraft(draftId: string) {
   // the whole point is that the person whose name goes on the message decides.
   if (draft.owner_id !== user.id) {
     return { error: 'Only the teammate this draft is addressed to can send it from their profile' }
+  }
+
+  const { data: author } = await supabase
+    .from('app_users')
+    .select('role')
+    .eq('id', draft.author_id)
+    .maybeSingle()
+  if (author?.role === 'team_member' && user.role !== 'team_lead') {
+    return { error: 'Only a team lead can approve a team member’s reply.' }
   }
 
   try {
@@ -184,13 +207,22 @@ export async function declineDraft(draftId: string, reason?: string) {
 
   const { data: draft } = await supabase
     .from('outbound_drafts')
-    .select('id, owner_id, room_id, status')
+    .select('id, owner_id, author_id, room_id, status')
     .eq('id', draftId)
     .maybeSingle()
 
   if (!draft) return { error: 'That draft no longer exists' }
   if (draft.owner_id !== user.id) return { error: 'Only the addressed teammate can decline it' }
   if (draft.status !== 'pending') return { error: `That draft was already ${draft.status}` }
+
+  const { data: author } = await supabase
+    .from('app_users')
+    .select('role')
+    .eq('id', draft.author_id)
+    .maybeSingle()
+  if (author?.role === 'team_member' && user.role !== 'team_lead') {
+    return { error: 'Only a team lead can decline a team member’s reply.' }
+  }
 
   await supabase
     .from('outbound_drafts')
@@ -230,6 +262,14 @@ export async function withdrawDraft(draftId: string) {
   if (draft.status !== 'pending') return { error: `That draft was already ${draft.status}` }
 
   await supabase.from('outbound_drafts').update({ status: 'withdrawn' }).eq('id', draftId)
+
+  await logActivity({
+    actorId: user.id,
+    action: 'draft.withdrawn',
+    targetType: 'room',
+    targetId: draft.room_id,
+    payload: { draftId },
+  })
 
   revalidatePath(`/inbox/${draft.room_id}`)
   revalidatePath('/approvals')

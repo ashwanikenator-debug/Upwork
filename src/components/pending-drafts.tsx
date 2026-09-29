@@ -6,7 +6,7 @@ import { approveDraft, withdrawDraft } from '@/app/inbox/draft-actions'
 import type { OutboundDraft } from '@/lib/database.types'
 
 /**
- * Replies queued against someone's profile, shown inline in the thread so the
+ * Replies queued for approval, shown inline in the thread so the
  * conversation reads in order: what the client said, and what is waiting to go
  * back to them.
  */
@@ -47,8 +47,8 @@ export function PendingDrafts({
             <div className="flex items-baseline gap-2">
               <span className="text-xs font-medium text-ink">Awaiting approval</span>
               <span className="text-[11px] text-soft">
-                written by {memberNames[draft.author_id] ?? 'a teammate'} · to send from{' '}
-                {memberNames[draft.owner_id] ?? 'their profile'}
+                written by {memberNames[draft.author_id] ?? 'a teammate'} · reviewer{' '}
+                {memberNames[draft.owner_id] ?? 'a teammate'}
               </span>
             </div>
 
@@ -69,7 +69,7 @@ export function PendingDrafts({
                         const r = await approveDraft(draft.id)
                         setHandled((h) => ({
                           ...h,
-                          [draft.id]: r?.error ?? 'Sent from your profile.',
+                          [draft.id]: r?.error ?? 'Approved and sent.',
                         }))
                       })
                     }

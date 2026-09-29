@@ -114,13 +114,16 @@ export function ProfileCard({
           {members.map((m) => {
             const has = granted.has(m.id)
             const canSend = granted.get(m.id) ?? false
+            const threadOnly = m.role === 'team_member'
             return (
               <li key={m.id} className="flex items-center gap-2 text-sm">
                 <span className={has ? '' : 'text-soft'}>{m.full_name || m.email}</span>
                 <span className="text-[11px] text-soft">{m.role}</span>
 
                 <span className="ml-auto flex gap-1">
-                  {has ? (
+                  {threadOnly ? (
+                    <span className="text-[11px] text-faint">Assign individual chats only</span>
+                  ) : has ? (
                     <>
                       <button
                         type="button"

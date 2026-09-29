@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 
 import { assignRoom, syncThread } from '@/app/inbox/actions'
 
-type Member = { id: string; full_name: string | null; email: string }
+type Member = { id: string; full_name: string | null; email: string; role: string }
 
 /**
  * Routing controls for one conversation.
@@ -44,9 +44,17 @@ export function ThreadSidebar({
   }
 
   function changeAssignee(next: string) {
+    const previous = assignee
     setAssignee(next)
+    setStatus(null)
     startTransition(async () => {
-      await assignRoom(roomId, next || null)
+      const result = await assignRoom(roomId, next || null)
+      if (result?.error) {
+        setAssignee(previous)
+        setStatus(result.error)
+      } else {
+        setStatus(next ? 'Conversation assigned.' : 'Conversation is now unassigned.')
+      }
     })
   }
 
@@ -86,15 +94,19 @@ export function ThreadSidebar({
           })}
         </select>
 
-        {assignee && !participantIds.includes(assignee) && (
+        {assignee && members.find((m) => m.id === assignee)?.role === 'team_member' ? (
           <p className="mt-1.5 rounded bg-warn/10 px-2 py-1 text-xs text-warn">
-            That member&apos;s Upwork account is not in this conversation, so they can read it but
-            cannot reply from their own profile.
+            This member sees only this assigned client thread. Their replies go to a team lead for
+            approval before they are sent.
           </p>
-        )}
+        ) : assignee && !participantIds.includes(assignee) ? (
+          <p className="mt-1.5 rounded bg-warn/10 px-2 py-1 text-xs text-warn">
+            That member can read this thread but has no profile access for sending.
+          </p>
+        ) : null}
         <p className="mt-1.5 text-xs text-soft">
           {canAssign
-            ? 'Portal-only. The client never sees this, and unassigned threads stay visible to everyone.'
+            ? 'Portal-only. The client never sees this assignment.'
             : 'Read-only for your role — a manager or owner routes conversations.'}
         </p>
       </section>

@@ -13,7 +13,7 @@ import type { AppRole } from '@/lib/database.types'
 const inviteSchema = z.object({
   email: z.email('That does not look like an email address'),
   fullName: z.string().trim().min(1, 'Name is required').max(120),
-  role: z.enum(['owner', 'manager', 'team_lead', 'bidder']),
+  role: z.enum(['owner', 'manager', 'team_lead', 'team_member', 'bidder']),
 })
 
 /**

@@ -107,17 +107,47 @@ function toMessage(node: Unknown, roomId: string): Message {
 function toContract(node: Unknown, orgUid: string): Contract {
   const contract = asRecord(node.contract ?? node)
   const client = asRecord(contract.client ?? contract.buyer)
+  const offer = asRecord(contract.offer)
+  const terms = asRecord(contract.terms ?? offer.terms)
+  const hourlyTermRows = arr(terms.hourlyTerms)
+    .map(asRecord)
+    .sort((a, b) => String(b.startDate ?? '').localeCompare(String(a.startDate ?? '')))
+  const hourlyTerms = hourlyTermRows[0] ?? asRecord(terms.hourly)
+  const hourlyRate = asRecord(
+    contract.hourlyChargeRate ?? hourlyTerms.hourlyRate ?? hourlyTerms.rate,
+  )
+  const weeklyCharge = asRecord(contract.weeklyChargeAmount ?? terms.weeklyChargeAmount)
+  const hourlyLimits = arr(contract.hourlyLimits).map(asRecord)
+  const currentLimit = hourlyLimits.find((limit) => !limit.endDate) ?? hourlyLimits[0] ?? {}
   return {
-    contractId: String(contract.id ?? ''),
+    contractId: String(contract.contractId ?? contract.id ?? ''),
     orgUid,
     title: str(contract.title),
-    clientName: cleanMessageText(str(client.name ?? contract.clientName)),
+    clientName: cleanMessageText(
+      str(
+        client.name ??
+          asRecord(contract.clientOrganization).name ??
+          asRecord(contract.clientCompany).name ??
+          contract.clientName,
+      ),
+    ),
     status: str(contract.status),
-    contractType: str(contract.contractType ?? contract.type),
-    hourlyRate: num(contract.hourlyRate ?? contract.rate),
-    currency: str(contract.currency),
-    startedAt: str(contract.startDateTime ?? contract.started_at),
-    endedAt: str(contract.endDateTime ?? contract.ended_at),
+    contractType: str(
+      contract.contractType ?? contract.type ?? hourlyTerms.jobType ?? offer.type,
+    ),
+    contractKind: str(contract.kind ?? offer.kind ?? contract.deliveryModel),
+    hourlyRate: num(
+      hourlyRate.rawValue ?? hourlyRate.amount ?? contract.hourlyRate ?? contract.rate,
+    ),
+    weeklyHoursLimit: num(
+      contract.weeklyHoursLimit ?? hourlyTerms.weeklyHoursLimit ?? currentLimit.weeklyLimit,
+    ),
+    weeklyChargeAmount: num(
+      weeklyCharge.rawValue ?? weeklyCharge.amount ?? contract.weeklyChargeAmount,
+    ),
+    currency: str(hourlyRate.currency ?? weeklyCharge.currency ?? contract.currency),
+    startedAt: str(contract.startDateTime ?? contract.startDate ?? contract.started_at),
+    endedAt: str(contract.endDateTime ?? contract.endDate ?? contract.ended_at),
   }
 }
 
@@ -311,18 +341,53 @@ export class McpTransport implements UpworkTransport {
     return nodes.map((n) => toMessage(n, roomId))
   }
 
-  async listContracts(user: ConnectedUser, opts: { statuses?: string[]; limit?: number } = {}) {
+  async listContracts(
+    user: ConnectedUser,
+    opts: {
+      statuses?: string[]
+      limit?: number
+      offset?: number
+      priority?: CallPriority
+    } = {},
+  ) {
     const payload = await callTool(user, 'list_contracts', 'search', {
       ...(opts.statuses ? { contract_statuses: opts.statuses } : {}),
       limit: Math.min(opts.limit ?? 10, 10),
-    })
+      offset: Math.max(opts.offset ?? 0, 0),
+    }, { priority: opts.priority })
 
     const root = asRecord(payload)
     const flat = arr(root.contracts)
     if (flat.length > 0) return flat.map((c) => toContract(asRecord(c), user.orgUid))
 
+    const data = asRecord(root.data)
+    const vendorContracts = arr(asRecord(data.vendorContracts).contracts)
+    if (vendorContracts.length > 0) {
+      return vendorContracts.map((c) => toContract(asRecord(c), user.orgUid))
+    }
+
+    const clientOffers = arr(asRecord(data.clientOffers).edges)
+      .map((edge) => asRecord(asRecord(edge).node))
+      .filter((node) => Object.keys(node).length > 0)
+    if (clientOffers.length > 0) {
+      return clientOffers.map((node) => toContract(node, user.orgUid))
+    }
+
     const { nodes } = edges(payload, 'contractSearch')
     return nodes.map((n) => toContract(n, user.orgUid))
+  }
+
+  async getContract(
+    user: ConnectedUser,
+    contractId: string,
+    opts: { priority?: CallPriority } = {},
+  ) {
+    const payload = await callTool(user, 'list_contracts', 'get', {
+      contract_id: contractId,
+    }, { priority: opts.priority })
+    const root = asRecord(payload)
+    const details = asRecord(asRecord(root.data).contractDetails ?? root.contractDetails)
+    return Object.keys(details).length > 0 ? toContract(details, user.orgUid) : null
   }
 
   /**

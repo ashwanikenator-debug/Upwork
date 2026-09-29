@@ -236,6 +236,27 @@ test('refreshing proposals hourly is a rounding error against the budget', () =>
   assert.ok(proposalCallsPerDay < 250, `${proposalCallsPerDay}/day is more than intended`)
 })
 
+test('six-hour contract context refresh still fits under the unattended cutoff', () => {
+  const PROFILES = 8
+  const ticksPerDay = 24 * 60
+  const proposalCallsPerDay =
+    (PROFILES * (24 * 60)) / SELF_IMPOSED.proposalRefreshMinutes
+  const contractRefreshesPerDay = (24 * 60) / SELF_IMPOSED.contractRefreshMinutes
+  const contractCallsPerRefresh =
+    SELF_IMPOSED.contractPagesPerRefresh + SELF_IMPOSED.contractPagesPerRefresh * 10
+  const contractCallsPerDay = PROFILES * contractRefreshesPerDay * contractCallsPerRefresh
+  const background =
+    PROFILES * SELF_IMPOSED.roomPagesBackground * ticksPerDay +
+    SELF_IMPOSED.hydrateRoomsPerTick * ticksPerDay +
+    proposalCallsPerDay +
+    contractCallsPerDay
+
+  assert.ok(
+    background < SELF_IMPOSED.backgroundCutoffPerDay,
+    `room, proposal and contract refresh costs ${background}/day, over the cutoff`,
+  )
+})
+
 test('the attachment upload chain is allowlisted and gated as writes', () => {
   // Uploading puts client file content into Upwork storage and attaches it to a
   // real conversation. Each step must be a known tool (or callTool refuses it)

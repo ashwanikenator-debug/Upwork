@@ -84,7 +84,10 @@ export type Contract = {
   clientName: string | null
   status: string | null
   contractType: string | null
+  contractKind: string | null
   hourlyRate: number | null
+  weeklyHoursLimit: number | null
+  weeklyChargeAmount: number | null
   currency: string | null
   startedAt: string | null
   endedAt: string | null
@@ -149,7 +152,20 @@ export interface UpworkTransport {
     roomId: string,
     files: PendingUpload[],
   ): Promise<UploadedFile[]>
-  listContracts(user: ConnectedUser, opts?: { statuses?: string[]; limit?: number }): Promise<Contract[]>
+  listContracts(
+    user: ConnectedUser,
+    opts?: {
+      statuses?: string[]
+      limit?: number
+      offset?: number
+      priority?: CallPriority
+    },
+  ): Promise<Contract[]>
+  getContract(
+    user: ConnectedUser,
+    contractId: string,
+    opts?: { priority?: CallPriority },
+  ): Promise<Contract | null>
   listMilestones(user: ConnectedUser, contractId: string): Promise<Milestone[]>
   listAccounts(user: ConnectedUser): Promise<{ name: string; orgUid: string; role: string }[]>
 

@@ -169,6 +169,18 @@ export async function grantProfile(profileId: string, userId: string, canSend: b
   const actor = await requireCapability('team:manage')
   const supabase = createAdminClient()
 
+  const { data: target } = await supabase
+    .from('app_users')
+    .select('role')
+    .eq('id', userId)
+    .maybeSingle()
+  if (target?.role === 'team_member') {
+    return {
+      error:
+        'Team members are thread-only. Assign individual client conversations instead of a whole profile.',
+    }
+  }
+
   const { error } = await supabase
     .from('profile_grants')
     .upsert(
@@ -214,15 +226,26 @@ export async function revokeProfileGrant(profileId: string, userId: string) {
 /** Grant one specific conversation, for members who handle individual chats. */
 export async function grantRoom(roomId: string, userId: string, profileId: string, canSend: boolean) {
   const actor = await requireCapability('inbox:assign')
+  const supabase = createAdminClient()
+  const { data: target } = await supabase
+    .from('app_users')
+    .select('role, is_active')
+    .eq('id', userId)
+    .maybeSingle()
+  if (!target?.is_active) return { error: 'Choose an active team member.' }
 
-  const { error } = await createAdminClient()
+  // Team members always draft for approval, even if a crafted request tries to
+  // set can_send. Store the grant as read access so the data matches the role.
+  const effectiveCanSend = target.role === 'team_member' ? false : canSend
+
+  const { error } = await supabase
     .from('room_grants')
     .upsert(
       {
         room_id: roomId,
         user_id: userId,
         profile_id: profileId,
-        can_send: canSend,
+        can_send: effectiveCanSend,
         granted_by: actor.id,
       },
       { onConflict: 'room_id,user_id' },
@@ -235,7 +258,7 @@ export async function grantRoom(roomId: string, userId: string, profileId: strin
     action: 'room.granted',
     targetType: 'room',
     targetId: roomId,
-    payload: { userId, profileId, canSend },
+    payload: { userId, profileId, canSend: effectiveCanSend },
   })
 
   revalidatePath(`/inbox/${roomId}`)

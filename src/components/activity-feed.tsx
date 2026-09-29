@@ -44,7 +44,13 @@ type Describer = (ctx: {
  * <conversation> to X" put the same two names in opposite places.
  */
 const DESCRIBE: Record<string, Describer> = {
-  'inbox.replied': () => ({ verb: 'replied to' }),
+  'inbox.replied': ({ payload, person }) => ({
+    verb: 'replied to',
+    note:
+      payload.viaApproval === true
+        ? `draft written by ${person(payload.writtenBy) ?? 'a teammate'}; approved and sent`
+        : null,
+  }),
   'inbox.reply_failed': () => ({ verb: 'failed to reply to' }),
 
   'inbox.assigned': ({ payload, person }) => ({
@@ -76,6 +82,7 @@ const DESCRIBE: Record<string, Describer> = {
     verb: 'declined a draft on',
     note: typeof payload.reason === 'string' && payload.reason ? `“${payload.reason}”` : null,
   }),
+  'draft.withdrawn': () => ({ verb: 'withdrew their draft for' }),
   'draft.send_failed': () => ({ verb: 'failed to send an approved draft for' }),
 
   'room.granted': ({ payload, person, profile }) => ({
@@ -197,7 +204,6 @@ export function ActivityFeed({
           : { verb: humanise(e.action) }
 
         const failed = e.succeeded === false
-        const viaApproval = (payload as { viaApproval?: boolean }).viaApproval
         const roomLabel = e.room_name ?? 'a conversation'
 
         return (
@@ -234,9 +240,6 @@ export function ActivityFeed({
             </div>
 
             {described.note && <p className="ml-5 text-[11px] text-faint">{described.note}</p>}
-            {viaApproval && (
-              <p className="ml-5 text-[11px] text-soft">sent from their profile after approval</p>
-            )}
             {e.error && <p className="ml-5 text-[11px] text-stop">{e.error}</p>}
           </li>
         )
