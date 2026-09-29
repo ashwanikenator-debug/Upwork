@@ -22,7 +22,7 @@ import type { WaitState } from '@/lib/wait'
  * reflows as its own duration ticks over.
  */
 export function ConversationRow({
-  roomId,
+  href,
   name,
   topic,
   snippet,
@@ -33,7 +33,7 @@ export function ConversationRow({
   showCoverage,
   selected = false,
 }: {
-  roomId: string
+  href: string
   name: string
   topic: string | null
   snippet: string | null
@@ -50,7 +50,7 @@ export function ConversationRow({
 
   return (
     <Link
-      href={`/inbox/${roomId}`}
+      href={href}
       data-selected={selected || undefined}
       aria-current={selected ? 'page' : undefined}
       className={[

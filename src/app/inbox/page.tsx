@@ -12,6 +12,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { AppUser, FollowupView, SyncGaps } from '@/lib/database.types'
 import { formatDate, formatTime } from '@/lib/format'
 import { loadInbox, parseView, parseWait, type InboxData } from '@/lib/inbox-data'
+import { inboxHref } from '@/lib/inbox-filters'
 import { can, INBOX_SCOPE_COPY, inboxScope } from '@/lib/permissions'
 import { waitSortKey } from '@/lib/wait'
 
@@ -190,7 +191,7 @@ function Triage({
             {worst.map((room) => (
               <li key={room.roomId} className="border-b border-line last:border-b-0">
                 <Link
-                  href={`/inbox/${room.roomId}`}
+                  href={inboxHref(data.filters, {}, `/inbox/${room.roomId}`)}
                   className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-sunk"
                 >
                   <span className="min-w-0 flex-1">

@@ -2,6 +2,7 @@ import Link from 'next/link'
 
 import { ConversationRow } from '@/components/conversation-row'
 import { FilterDrawer } from '@/components/filter-drawer'
+import { ProfileAvatar } from '@/components/profile-avatar'
 import { activeFilterCount, inboxHref, INBOX_VIEWS, WAIT_BANDS } from '@/lib/inbox-filters'
 import type { InboxData } from '@/lib/inbox-data'
 
@@ -64,6 +65,8 @@ export function ConversationList({
         <FilterDrawer data={data} />
       </div>
 
+      {data.profiles.length > 1 && <ProfileSwitcher data={data} />}
+
       {/* What the drawer is currently doing, kept visible and removable once it
           closes. A filter you cannot see is a filter you forget you set, and then
           the inbox looks like it has lost conversations. */}
@@ -104,7 +107,7 @@ export function ConversationList({
             {rooms.map((room) => (
               <li key={room.roomId} className="border-b border-line last:border-b-0">
                 <ConversationRow
-                  roomId={room.roomId}
+                  href={inboxHref(filters, {}, `/inbox/${room.roomId}`)}
                   name={room.name}
                   topic={room.topic}
                   snippet={room.snippet}
@@ -124,6 +127,74 @@ export function ConversationList({
   )
 }
 
+/**
+ * Profiles are a primary inbox dimension, so they stay visible instead of
+ * being hidden behind the advanced-filter drawer. The URL remains the source
+ * of truth, which keeps Back/Forward navigation and shareable filtered links.
+ */
+function ProfileSwitcher({ data }: { data: InboxData }) {
+  const { filters, profiles } = data
+
+  return (
+    <nav
+      aria-label="Filter conversations by Upwork profile"
+      className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line bg-sunk px-2 py-2"
+    >
+      <ProfileLink
+        href={inboxHref(filters, { profile: null })}
+        active={!filters.profile}
+        label="All profiles"
+      />
+      {profiles.map((profile) => (
+        <ProfileLink
+          key={profile.profile_id}
+          href={inboxHref(filters, { profile: profile.profile_id })}
+          active={filters.profile === profile.profile_id}
+          label={profile.profile_label}
+          count={profile.room_count}
+          avatar={{ id: profile.profile_id, label: profile.profile_label }}
+        />
+      ))}
+    </nav>
+  )
+}
+
+function ProfileLink({
+  href,
+  active,
+  label,
+  count,
+  avatar,
+}: {
+  href: string
+  active: boolean
+  label: string
+  count?: number
+  avatar?: { id: string; label: string }
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      title={label}
+      className={[
+        'flex h-7 max-w-[190px] shrink-0 items-center gap-1.5 rounded-full border px-2 text-[11.5px] font-medium transition-colors',
+        active
+          ? 'border-accent bg-accent text-accent-ink'
+          : 'border-line-strong bg-surface text-soft hover:border-ink hover:text-ink',
+      ].join(' ')}
+    >
+      {avatar && <ProfileAvatar profileId={avatar.id} label={avatar.label} size="xs" />}
+      <span className="truncate">{label}</span>
+      {count !== undefined && (
+        <span className={`tabular shrink-0 text-[10px] ${active ? 'opacity-80' : 'text-faint'}`}>
+          {count}
+        </span>
+      )}
+    </Link>
+  )
+}
+
 function emptyLine(data: InboxData): string {
   if (activeFilterCount(data.filters) > 0) return 'Nothing matches these filters.'
   if (data.filters.view === 'waiting') return 'Nobody is waiting on a reply.'
@@ -136,7 +207,7 @@ function emptyLine(data: InboxData): string {
 
 /** One removable chip per active drawer condition. */
 function activeChips(data: InboxData): { label: string; clearHref: string }[] {
-  const { filters, profiles, members } = data
+  const { filters, members } = data
   if (activeFilterCount(filters) === 0) return []
 
   const chips: { label: string; clearHref: string }[] = []
@@ -145,13 +216,6 @@ function activeChips(data: InboxData): { label: string; clearHref: string }[] {
     chips.push({
       label: WAIT_BANDS.find((b) => b.hours === filters.wait)?.label ?? `Over ${filters.wait}h`,
       clearHref: inboxHref(filters, { wait: null }),
-    })
-  }
-
-  if (filters.profile) {
-    chips.push({
-      label: profiles.find((p) => p.profile_id === filters.profile)?.profile_label ?? 'Profile',
-      clearHref: inboxHref(filters, { profile: null }),
     })
   }
 
