@@ -8,6 +8,7 @@ import { requireUser } from '@/lib/auth'
 import { formatTime } from '@/lib/format'
 import { identityStyle } from '@/lib/identity'
 import { can } from '@/lib/permissions'
+import { profileCapacity } from '@/lib/profile-capacity'
 import { createClient } from '@/lib/supabase/server'
 import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
 
@@ -21,7 +22,14 @@ export default async function HomePage() {
   const user = await requireUser()
   const supabase = await createClient()
 
-  const [{ data: rooms }, { data: approvals }, { data: profiles }, { data: recent }] =
+  const [
+    { data: rooms },
+    { data: approvals },
+    { data: profiles },
+    { data: recent },
+    { data: roomProfiles },
+    { data: roomContracts },
+  ] =
     await Promise.all([
       supabase
         .from('up_rooms')
@@ -39,12 +47,21 @@ export default async function HomePage() {
         .eq('action', 'inbox.replied')
         .order('created_at', { ascending: false })
         .limit(5),
+      supabase.from('v_room_profiles').select('room_id, profile_id'),
+      supabase
+        .from('v_room_contracts')
+        .select('room_id, contract_id, status, contract_type, weekly_hours_limit'),
     ])
 
   const roomList = rooms ?? []
   const unread = roomList.reduce((sum, r) => sum + (r.num_unread ?? 0), 0)
   const unreadRooms = roomList.filter((r) => (r.num_unread ?? 0) > 0).length
   const waiting = (approvals ?? []).length
+  const capacityByProfile = profileCapacity(
+    (profiles ?? []).map((profile) => profile.profile_id),
+    roomProfiles ?? [],
+    roomContracts ?? [],
+  )
   const lastSync = roomList.reduce<string | null>(
     (acc, r) => (!acc || r.fetched_at > acc ? r.fetched_at : acc),
     null,
@@ -113,28 +130,81 @@ export default async function HomePage() {
           </div>
 
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
-            <Panel title="Profiles" hint="Active and paused client conversations.">
-              <ul className="space-y-2">
-                {(profiles ?? []).map((p) => (
-                  <li key={p.profile_id}>
-                    <Link
-                      href={`/inbox?view=all&profile=${p.profile_id}`}
+            <Panel
+              title="Profiles"
+              hint="Unique contracts and active hourly capacity. Weekly hours are summed from each contract’s current Upwork limit."
+            >
+              <div className="mb-2 hidden grid-cols-[minmax(0,1fr)_54px_54px_116px] gap-2 border-b border-line pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.08em] text-faint sm:grid">
+                <span>Profile</span>
+                <span className="text-right">Active</span>
+                <span className="text-right">Paused</span>
+                <span className="text-right">Weekly capacity</span>
+              </div>
+              <ul className="divide-y divide-line">
+                {(profiles ?? []).map((p) => {
+                  const capacity = capacityByProfile.get(p.profile_id)
+                  const active = capacity?.activeContracts ?? 0
+                  const paused = capacity?.pausedContracts ?? 0
+                  const weeklyHours = capacity?.weeklyHoursAvailable ?? 0
+                  const hourlyCount = capacity?.activeHourlyContracts ?? 0
+                  const limitsFound = capacity?.hourlyContractsWithLimit ?? 0
+
+                  return (
+                    <li
+                      key={p.profile_id}
                       style={identityStyle(p.profile_id)}
-                      className="flex items-center gap-2.5 text-sm transition-colors hover:text-ink"
+                      className="grid gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_54px_54px_116px] sm:items-center"
                     >
-                      <ProfileAvatar profileId={p.profile_id} label={p.profile_label} size="sm" />
-                      <span className="truncate">{p.profile_label}</span>
-                      <span className="tabular ml-auto text-xs text-faint">
-                        {p.room_count} open
-                      </span>
-                      {p.unread_rooms > 0 && (
-                        <span className="tabular rounded-full bg-[color:var(--identity)] px-1.5 text-[10px] font-medium text-white">
-                          {p.unread_rooms}
+                      <Link
+                        href={`/inbox?view=all&profile=${p.profile_id}`}
+                        className="flex min-w-0 items-center gap-2.5 text-sm transition-colors hover:text-ink"
+                      >
+                        <ProfileAvatar profileId={p.profile_id} label={p.profile_label} size="sm" />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{p.profile_label}</span>
+                          <span className="tabular block text-[10.5px] text-faint">
+                            {p.room_count} open chat{p.room_count === 1 ? '' : 's'}
+                          </span>
                         </span>
-                      )}
-                    </Link>
-                  </li>
-                ))}
+                        {p.unread_rooms > 0 && (
+                          <span className="tabular ml-auto rounded-full bg-[color:var(--identity)] px-1.5 text-[10px] font-medium text-white sm:hidden">
+                            {p.unread_rooms}
+                          </span>
+                        )}
+                      </Link>
+
+                      <div className="grid grid-cols-3 gap-2 sm:contents">
+                        <Link
+                          href={`/inbox?view=all&profile=${p.profile_id}&status=active`}
+                          className="rounded-[--radius-sm] bg-ok-tint px-2 py-1 text-right transition-opacity hover:opacity-75 sm:bg-transparent sm:px-0"
+                        >
+                          <span className="tabular block text-xs font-semibold text-ok">{active}</span>
+                          <span className="text-[9.5px] text-faint sm:hidden">active</span>
+                        </Link>
+                        <Link
+                          href={`/inbox?view=all&profile=${p.profile_id}&status=paused`}
+                          className="rounded-[--radius-sm] bg-warn-tint px-2 py-1 text-right transition-opacity hover:opacity-75 sm:bg-transparent sm:px-0"
+                        >
+                          <span className="tabular block text-xs font-semibold text-warn">{paused}</span>
+                          <span className="text-[9.5px] text-faint sm:hidden">paused</span>
+                        </Link>
+                        <span
+                          className="text-right"
+                          title={`${limitsFound} of ${hourlyCount} active hourly contract limits synced`}
+                        >
+                          <span className="tabular block text-xs font-semibold text-ink">
+                            {weeklyHours.toLocaleString()} h/week
+                          </span>
+                          <span className="tabular block text-[9.5px] text-faint">
+                            {hourlyCount === 0
+                              ? 'no hourly contracts'
+                              : `${limitsFound}/${hourlyCount} limits synced`}
+                          </span>
+                        </span>
+                      </div>
+                    </li>
+                  )
+                })}
               </ul>
             </Panel>
 
