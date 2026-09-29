@@ -13,12 +13,15 @@ import type { DirectionSource } from './direction'
 import { replyStateRow } from './reply-state'
 import { inferDirection } from './direction'
 import { SELF_IMPOSED } from './limits'
+import { previousIstWeek, roundedHours } from './timesheets'
 import {
   UpworkPolicyError,
   type CallPriority,
   type Contract,
   type Message,
   type Room,
+  type TimeReport,
+  type TimeReportPage,
 } from './types'
 
 /**
@@ -50,6 +53,8 @@ export type SyncResult = {
   proposals: number
   /** Active or paused contracts refreshed. Hourly at most. */
   contracts: number
+  /** One completed-week profile/day time report refreshed this pass. */
+  timesheetDays: number
   skipped: string[]
   failures: string[]
 }
@@ -78,6 +83,7 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
     attributed: 0,
     proposals: 0,
     contracts: 0,
+    timesheetDays: 0,
     skipped: [],
     failures: [],
   }
@@ -306,6 +312,24 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
     }
   }
 
+  // Time reports are much slower than message reads and the MCP endpoint only
+  // returns ten report rows at once. Refresh exactly one profile/day per tick;
+  // the initial six-profile week fills in about 42 minutes without making the
+  // inbox poll wait on seven reporting calls for every profile.
+  try {
+    const timesheet = await syncNextLastWeekDay(profiles, priority)
+    result.timesheetDays = timesheet.synced ? 1 : 0
+    if (timesheet.warning) result.skipped.push(timesheet.warning)
+  } catch (err) {
+    if (err instanceof UpworkPolicyError && err.reason === 'daily_budget_exhausted') {
+      result.skipped.push(`last-week hours: ${err.message}`)
+    } else {
+      result.failures.push(
+        `last-week hours: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    }
+  }
+
   // Rooms that did not change this tick still get their attribution revisited.
   // Free — it reads stored rows and calls nothing — so it runs even when the
   // budget stopped the profile loop early.
@@ -317,6 +341,156 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
   }
 
   return result
+}
+
+type ProfileSummary = { id: string; label: string }
+
+async function collectTimeReports(
+  acting: Awaited<ReturnType<typeof loadProfile>>,
+  workDate: string,
+  priority: CallPriority,
+  contractIds?: string[],
+): Promise<TimeReportPage> {
+  return mcpTransport.listTimeReports(acting, {
+    fromDate: workDate,
+    toDate: workDate,
+    contractIds,
+    priority,
+  })
+}
+
+/**
+ * Resolve an MCP page that exceeds ten rows by partitioning its contract filter.
+ * The server returns totalCount for each partition, so the final equality check
+ * detects an ended/missing contract instead of silently dropping its hours.
+ */
+async function collectCompleteDay(
+  acting: Awaited<ReturnType<typeof loadProfile>>,
+  workDate: string,
+  priority: CallPriority,
+  allContractIds: string[],
+  initial: TimeReportPage,
+): Promise<{ items: TimeReport[]; complete: boolean }> {
+  if (!initial.hasNextPage && initial.items.length >= initial.totalCount) {
+    return { items: initial.items, complete: true }
+  }
+
+  async function partition(contractIds: string[]): Promise<{
+    items: TimeReport[]
+    totalCount: number
+    complete: boolean
+  }> {
+    const page = await collectTimeReports(acting, workDate, priority, contractIds)
+    if (!page.hasNextPage && page.items.length >= page.totalCount) {
+      return { items: page.items, totalCount: page.totalCount, complete: true }
+    }
+    if (contractIds.length <= 1) {
+      return { items: page.items, totalCount: page.totalCount, complete: false }
+    }
+
+    const middle = Math.ceil(contractIds.length / 2)
+    const left = await partition(contractIds.slice(0, middle))
+    const right = await partition(contractIds.slice(middle))
+    return {
+      items: [...left.items, ...right.items],
+      totalCount: left.totalCount + right.totalCount,
+      complete: left.complete && right.complete,
+    }
+  }
+
+  if (allContractIds.length === 0) return { items: initial.items, complete: false }
+  const split = await partition(allContractIds)
+  const byId = new Map(split.items.map((item) => [item.reportId, item]))
+
+  return {
+    items: [...byId.values()],
+    complete:
+      split.complete &&
+      split.totalCount === initial.totalCount &&
+      byId.size === initial.totalCount,
+  }
+}
+
+async function syncNextLastWeekDay(
+  profiles: ProfileSummary[],
+  priority: CallPriority,
+): Promise<{ synced: boolean; warning?: string }> {
+  if (profiles.length === 0) return { synced: false }
+
+  const supabase = createAdminClient()
+  const week = previousIstWeek()
+  const profileIds = profiles.map((profile) => profile.id)
+  const { data: existing } = await supabase
+    .from('up_profile_weekly_hours_days')
+    .select('profile_id, work_date, fetched_at')
+    .eq('week_start', week.start)
+    .in('profile_id', profileIds)
+
+  const byTarget = new Map(
+    (existing ?? []).map((row) => [`${row.profile_id}:${row.work_date}`, row] as const),
+  )
+  const staleBefore = Date.now() - SELF_IMPOSED.timesheetRefreshMinutes * 60_000
+  const candidates = week.days.flatMap((workDate) =>
+    profiles.map((profile) => ({
+      profile,
+      workDate,
+      existing: byTarget.get(`${profile.id}:${workDate}`),
+    })),
+  )
+  const target =
+    candidates.find((candidate) => !candidate.existing) ??
+    candidates
+      .filter((candidate) => Date.parse(candidate.existing!.fetched_at) <= staleBefore)
+      .sort(
+        (a, b) =>
+          Date.parse(a.existing!.fetched_at) - Date.parse(b.existing!.fetched_at),
+      )[0]
+
+  if (!target) return { synced: false }
+
+  const acting = await loadProfile(target.profile.id)
+  const initial = await collectTimeReports(acting, target.workDate, priority)
+  const { data: contracts } = await supabase
+    .from('up_contracts')
+    .select('contract_id')
+    .eq('org_uid', acting.orgUid)
+  const contractIds = [...new Set((contracts ?? []).map((row) => row.contract_id))]
+  const collected = await collectCompleteDay(
+    acting,
+    target.workDate,
+    priority,
+    contractIds,
+    initial,
+  )
+  const hours = roundedHours(
+    collected.items.reduce((sum, report) => sum + report.totalHoursWorked, 0),
+  )
+
+  const { error } = await supabase.from('up_profile_weekly_hours_days').upsert(
+    {
+      profile_id: target.profile.id,
+      work_date: target.workDate,
+      week_start: week.start,
+      hours_worked: collected.complete ? hours : null,
+      report_rows: collected.items.length,
+      source_total_count: initial.totalCount,
+      is_complete: collected.complete,
+      fetched_at: new Date().toISOString(),
+    },
+    { onConflict: 'profile_id,work_date' },
+  )
+  if (error) throw new Error(`Could not store the time report: ${error.message}`)
+
+  return {
+    synced: true,
+    ...(collected.complete
+      ? {}
+      : {
+          warning:
+            `${target.profile.label}: ${target.workDate} has ${initial.totalCount} time rows, ` +
+            'but the MCP report could not return all of them; its hours were left unavailable.',
+        }),
+  }
 }
 
 async function resolveDirections(

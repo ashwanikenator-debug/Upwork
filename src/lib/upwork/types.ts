@@ -93,6 +93,20 @@ export type Contract = {
   endedAt: string | null
 }
 
+export type TimeReport = {
+  /** Upwork's edge cursor is stable for one report row and lets us deduplicate splits. */
+  reportId: string
+  contractId: string | null
+  dateWorkedOn: string
+  totalHoursWorked: number
+}
+
+export type TimeReportPage = {
+  items: TimeReport[]
+  totalCount: number
+  hasNextPage: boolean
+}
+
 export type Milestone = {
   milestoneId: string
   contractId: string
@@ -166,6 +180,15 @@ export interface UpworkTransport {
     contractId: string,
     opts?: { priority?: CallPriority },
   ): Promise<Contract | null>
+  listTimeReports(
+    user: ConnectedUser,
+    opts: {
+      fromDate: string
+      toDate: string
+      contractIds?: string[]
+      priority?: CallPriority
+    },
+  ): Promise<TimeReportPage>
   listMilestones(user: ConnectedUser, contractId: string): Promise<Milestone[]>
   listAccounts(user: ConnectedUser): Promise<{ name: string; orgUid: string; role: string }[]>
 

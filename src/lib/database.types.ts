@@ -311,6 +311,22 @@ export type ProfileContractCapacityView = {
   active_hourly_contracts: number
   hourly_contracts_with_limit: number
   weekly_hours_available: number
+  last_week_start: string | null
+  last_week_days_synced: number
+  last_week_complete: boolean
+  last_week_hours: number | null
+  last_week_fetched_at: string | null
+}
+
+export type ProfileWeeklyHoursDay = {
+  profile_id: string
+  work_date: string
+  week_start: string
+  hours_worked: number | null
+  report_rows: number
+  source_total_count: number
+  is_complete: boolean
+  fetched_at: string
 }
 
 export type RoomParticipant = {
@@ -434,6 +450,11 @@ export type Database = {
       sync_refresh_state: Table<
         { dataset: string; org_uid: string; fetched_at: string },
         { dataset: string; org_uid: string; fetched_at?: string }
+      >
+      up_profile_weekly_hours_days: Table<
+        ProfileWeeklyHoursDay,
+        Partial<ProfileWeeklyHoursDay> &
+          Pick<ProfileWeeklyHoursDay, 'profile_id' | 'work_date' | 'week_start'>
       >
       assignments: Table<
         Assignment,

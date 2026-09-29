@@ -257,6 +257,19 @@ test('six-hour contract context refresh still fits under the unattended cutoff',
   )
 })
 
+test('completed-week timesheets fit comfortably inside the background budget', () => {
+  const PROFILES = 8
+  const DAYS_PER_WEEK = 7
+  const refreshesPerDay = (24 * 60) / SELF_IMPOSED.timesheetRefreshMinutes
+  const callsPerDay = PROFILES * DAYS_PER_WEEK * refreshesPerDay
+
+  assert.ok(
+    callsPerDay < 200,
+    `${callsPerDay} daily timesheet reads leave too little room for inbox polling`,
+  )
+  assert.ok(callsPerDay < SELF_IMPOSED.backgroundCutoffPerDay / 20)
+})
+
 test('the attachment upload chain is allowlisted and gated as writes', () => {
   // Uploading puts client file content into Upwork storage and attaches it to a
   // real conversation. Each step must be a known tool (or callTool refuses it)

@@ -14,6 +14,7 @@ import {
   type UploadedFile,
   UpworkApiError,
   type Room,
+  type TimeReportPage,
   type UpworkTransport,
   type CallPriority,
 } from './types'
@@ -388,6 +389,46 @@ export class McpTransport implements UpworkTransport {
     const root = asRecord(payload)
     const details = asRecord(asRecord(root.data).contractDetails ?? root.contractDetails)
     return Object.keys(details).length > 0 ? toContract(details, user.orgUid) : null
+  }
+
+  async listTimeReports(
+    user: ConnectedUser,
+    opts: {
+      fromDate: string
+      toDate: string
+      contractIds?: string[]
+      priority?: CallPriority
+    },
+  ): Promise<TimeReportPage> {
+    const payload = await callTool(user, 'get_freelancer_financials', 'timesheets', {
+      organization_id: user.orgUid,
+      from_date: opts.fromDate,
+      to_date: opts.toDate,
+      ...(opts.contractIds?.length ? { contract_ids: opts.contractIds } : {}),
+      // The live MCP schema caps this at ten and currently exposes no cursor.
+      // sync.ts splits a busy day by contract until every response fits.
+      limit: 10,
+    }, { priority: opts.priority })
+
+    const root = asRecord(payload)
+    const report = asRecord(asRecord(root.data).contractTimeReport ?? root.contractTimeReport)
+    const reportEdges = arr(report.edges).map(asRecord)
+    const items = reportEdges.map((edge) => {
+      const node = asRecord(edge.node)
+      return {
+        reportId: str(edge.cursor) ?? `${str(asRecord(node.contract).id) ?? 'unknown'}:${str(node.dateWorkedOn) ?? ''}:${str(node.memo) ?? ''}`,
+        contractId: str(asRecord(node.contract).id),
+        dateWorkedOn: str(node.dateWorkedOn) ?? opts.fromDate,
+        totalHoursWorked: num(node.totalHoursWorked) ?? 0,
+      }
+    })
+    const pageInfo = asRecord(report.pageInfo)
+
+    return {
+      items,
+      totalCount: num(report.totalCount) ?? items.length,
+      hasNextPage: Boolean(pageInfo.hasNextPage),
+    }
   }
 
   /**

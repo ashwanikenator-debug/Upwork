@@ -10,6 +10,7 @@ import { identityStyle } from '@/lib/identity'
 import { can } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
+import { PROFILE_WEEKLY_PLANNING_CAP_HOURS } from '@/lib/upwork/timesheets'
 
 /**
  * The operator's home: what needs attention right now, not a status report.
@@ -63,6 +64,7 @@ export default async function HomePage() {
   )
 
   const firstName = user.full_name?.split(' ')[0]
+  const showAgencyHours = can(user, 'inbox:read_all')
 
   return (
     <AppShell user={user}>
@@ -127,13 +129,24 @@ export default async function HomePage() {
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
             <Panel
               title="Profiles"
-              hint="Unique contracts and active hourly capacity. Weekly hours are summed from each contract’s current Upwork limit."
+              hint={
+                showAgencyHours
+                  ? 'Contract limits are theoretical sums, not workable hours. Internal planning is capped at 120 h/week; Last week is actual Upwork time logged.'
+                  : 'Contract limits are theoretical sums for conversations you can access, not workable hours. Internal planning is capped at 120 h/week.'
+              }
             >
-              <div className="mb-2 hidden grid-cols-[minmax(0,1fr)_54px_54px_116px] gap-2 border-b border-line pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.08em] text-faint sm:grid">
+              <div
+                className={`mb-2 hidden gap-2 border-b border-line pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.08em] text-faint sm:grid ${
+                  showAgencyHours
+                    ? 'sm:grid-cols-[minmax(0,1fr)_54px_54px_132px_108px]'
+                    : 'sm:grid-cols-[minmax(0,1fr)_54px_54px_132px]'
+                }`}
+              >
                 <span>Profile</span>
                 <span className="text-right">Active</span>
                 <span className="text-right">Paused</span>
-                <span className="text-right">Weekly capacity</span>
+                <span className="text-right">Contract limits</span>
+                {showAgencyHours && <span className="text-right">Last week</span>}
               </div>
               <ul className="divide-y divide-line">
                 {(profiles ?? []).map((p) => {
@@ -143,12 +156,25 @@ export default async function HomePage() {
                   const weeklyHours = capacity?.weekly_hours_available ?? 0
                   const hourlyCount = capacity?.active_hourly_contracts ?? 0
                   const limitsFound = capacity?.hourly_contracts_with_limit ?? 0
+                  const overPlanningCap = Math.max(
+                    0,
+                    weeklyHours - PROFILE_WEEKLY_PLANNING_CAP_HOURS,
+                  )
+                  const lastWeekHours = capacity?.last_week_hours ?? null
+                  const lastWeekComplete = capacity?.last_week_complete ?? false
+                  const daysSynced = capacity?.last_week_days_synced ?? 0
+                  const formatHours = (hours: number) =>
+                    hours.toLocaleString('en-IN', { maximumFractionDigits: 2 })
 
                   return (
                     <li
                       key={p.profile_id}
                       style={identityStyle(p.profile_id)}
-                      className="grid gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_54px_54px_116px] sm:items-center"
+                      className={`grid gap-2 py-2 sm:items-center ${
+                        showAgencyHours
+                          ? 'sm:grid-cols-[minmax(0,1fr)_54px_54px_132px_108px]'
+                          : 'sm:grid-cols-[minmax(0,1fr)_54px_54px_132px]'
+                      }`}
                     >
                       <Link
                         href={`/inbox?view=all&profile=${p.profile_id}`}
@@ -168,7 +194,9 @@ export default async function HomePage() {
                         )}
                       </Link>
 
-                      <div className="grid grid-cols-3 gap-2 sm:contents">
+                      <div
+                        className={`grid gap-2 sm:contents ${showAgencyHours ? 'grid-cols-4' : 'grid-cols-3'}`}
+                      >
                         <Link
                           href={`/inbox?view=all&profile=${p.profile_id}&status=active`}
                           className="rounded-[--radius-sm] bg-ok-tint px-2 py-1 text-right transition-opacity hover:opacity-75 sm:bg-transparent sm:px-0"
@@ -185,17 +213,51 @@ export default async function HomePage() {
                         </Link>
                         <span
                           className="text-right"
-                          title={`${limitsFound} of ${hourlyCount} active hourly contract limits synced`}
+                          title={`${limitsFound} of ${hourlyCount} active hourly contract limits synced. The 120-hour figure is the agency's internal planning ceiling, not an Upwork platform limit.`}
                         >
                           <span className="tabular block text-xs font-semibold text-ink">
-                            {weeklyHours.toLocaleString()} h/week
+                            {formatHours(weeklyHours)} h/week
                           </span>
-                          <span className="tabular block text-[9.5px] text-faint">
-                            {hourlyCount === 0
-                              ? 'no hourly contracts'
-                              : `${limitsFound}/${hourlyCount} limits synced`}
+                          <span
+                            className={`tabular block text-[9.5px] ${overPlanningCap > 0 ? 'text-stop' : 'text-faint'}`}
+                          >
+                            {overPlanningCap > 0
+                              ? `+${formatHours(overPlanningCap)} over 120 h plan`
+                              : `${PROFILE_WEEKLY_PLANNING_CAP_HOURS} h planning ceiling`}
                           </span>
                         </span>
+                        {showAgencyHours && (
+                          <span
+                            className="text-right"
+                            title={
+                              lastWeekComplete
+                                ? `Actual Upwork time logged for the week beginning ${capacity?.last_week_start}`
+                                : `Actual-hours sync: ${daysSynced} of 7 days complete`
+                            }
+                          >
+                            {lastWeekComplete && lastWeekHours !== null ? (
+                              <>
+                                <span
+                                  className={`tabular block text-xs font-semibold ${lastWeekHours > PROFILE_WEEKLY_PLANNING_CAP_HOURS ? 'text-stop' : 'text-ink'}`}
+                                >
+                                  {formatHours(lastWeekHours)} h
+                                </span>
+                                <span className="block text-[9.5px] text-faint">
+                                  actual logged
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="block text-xs font-semibold text-soft">
+                                  Syncing
+                                </span>
+                                <span className="tabular block text-[9.5px] text-faint">
+                                  {daysSynced}/7 days
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        )}
                       </div>
                     </li>
                   )

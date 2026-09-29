@@ -91,6 +91,13 @@ export const SELF_IMPOSED = {
   /** Contract type and weekly limits change slowly; refresh alongside proposals. */
   contractRefreshMinutes: 360,
 
+  /**
+   * Completed-week time reports can still receive late manual edits. Refresh
+   * each profile-day twice daily; one day per sync tick keeps the slow MCP
+   * reporting endpoint out of the critical inbox polling path.
+   */
+  timesheetRefreshMinutes: 720,
+
   /** Five ten-row pages cover the current estate while preserving sync headroom. */
   contractPagesPerRefresh: 5,
 
