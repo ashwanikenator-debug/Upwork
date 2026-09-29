@@ -303,6 +303,16 @@ export type RoomContractView = {
   currency: string | null
 }
 
+export type ProfileContractCapacityView = {
+  profile_id: string
+  profile_label: string
+  active_contracts: number
+  paused_contracts: number
+  active_hourly_contracts: number
+  hourly_contracts_with_limit: number
+  weekly_hours_available: number
+}
+
 export type RoomParticipant = {
   room_id: string
   user_id: string
@@ -521,7 +531,8 @@ export type Database = {
       v_followups: { Row: FollowupView; Relationships: [] }
       v_sync_gaps: { Row: SyncGaps; Relationships: [] }
       v_activity: { Row: ActivityView; Relationships: [] }
-      v_room_contracts: { Row: RoomContractView; Relationships: [] }
+        v_room_contracts: { Row: RoomContractView; Relationships: [] }
+        v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
       bump_sync_budget: {

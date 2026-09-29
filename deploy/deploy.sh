@@ -140,6 +140,7 @@ REST_CHECKS=(
   v_room_wait
   v_room_profiles
   v_profile_room_counts
+  v_profile_contract_capacity
   v_room_participants
   v_activity
   v_upwork_health

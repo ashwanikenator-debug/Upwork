@@ -8,7 +8,6 @@ import { requireUser } from '@/lib/auth'
 import { formatTime } from '@/lib/format'
 import { identityStyle } from '@/lib/identity'
 import { can } from '@/lib/permissions'
-import { profileCapacity } from '@/lib/profile-capacity'
 import { createClient } from '@/lib/supabase/server'
 import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
 
@@ -27,8 +26,7 @@ export default async function HomePage() {
     { data: approvals },
     { data: profiles },
     { data: recent },
-    { data: roomProfiles },
-    { data: roomContracts },
+    { data: profileCapacity },
   ] =
     await Promise.all([
       supabase
@@ -47,20 +45,17 @@ export default async function HomePage() {
         .eq('action', 'inbox.replied')
         .order('created_at', { ascending: false })
         .limit(5),
-      supabase.from('v_room_profiles').select('room_id, profile_id'),
       supabase
-        .from('v_room_contracts')
-        .select('room_id, contract_id, status, contract_type, weekly_hours_limit'),
+        .from('v_profile_contract_capacity')
+        .select('*'),
     ])
 
   const roomList = rooms ?? []
   const unread = roomList.reduce((sum, r) => sum + (r.num_unread ?? 0), 0)
   const unreadRooms = roomList.filter((r) => (r.num_unread ?? 0) > 0).length
   const waiting = (approvals ?? []).length
-  const capacityByProfile = profileCapacity(
-    (profiles ?? []).map((profile) => profile.profile_id),
-    roomProfiles ?? [],
-    roomContracts ?? [],
+  const capacityByProfile = new Map(
+    (profileCapacity ?? []).map((capacity) => [capacity.profile_id, capacity] as const),
   )
   const lastSync = roomList.reduce<string | null>(
     (acc, r) => (!acc || r.fetched_at > acc ? r.fetched_at : acc),
@@ -143,11 +138,11 @@ export default async function HomePage() {
               <ul className="divide-y divide-line">
                 {(profiles ?? []).map((p) => {
                   const capacity = capacityByProfile.get(p.profile_id)
-                  const active = capacity?.activeContracts ?? 0
-                  const paused = capacity?.pausedContracts ?? 0
-                  const weeklyHours = capacity?.weeklyHoursAvailable ?? 0
-                  const hourlyCount = capacity?.activeHourlyContracts ?? 0
-                  const limitsFound = capacity?.hourlyContractsWithLimit ?? 0
+                  const active = capacity?.active_contracts ?? 0
+                  const paused = capacity?.paused_contracts ?? 0
+                  const weeklyHours = capacity?.weekly_hours_available ?? 0
+                  const hourlyCount = capacity?.active_hourly_contracts ?? 0
+                  const limitsFound = capacity?.hourly_contracts_with_limit ?? 0
 
                   return (
                     <li

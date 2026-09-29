@@ -519,6 +519,8 @@ set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 set role authenticated;
 select pg_temp.check('an owner still sees the agency profiles',
   (select count(*) > 0 from public.v_profiles), true);
+select pg_temp.check('an owner sees profile contract capacity',
+  (select count(*) > 0 from public.v_profile_contract_capacity), true);
 select pg_temp.check('an owner still sees operational counters',
   (select count(*) from public.v_upwork_health), 1::bigint);
 reset role;
