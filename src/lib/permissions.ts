@@ -65,7 +65,7 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
   team_lead: ['inbox:send', 'inbox:draft', 'inbox:assign_team'],
 
   // Thread-scoped by design. A team member can read only the conversations
-  // routed to them and every reply must go through a team lead.
+  // routed to them and every reply must go through an eligible approver.
   team_member: ['inbox:draft'],
 
   // Their own conversations plus anything unclaimed, so nothing sits unseen.
@@ -115,7 +115,7 @@ export const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
   manager: 'All conversations and the roster. Cannot change roles.',
   team_lead: 'Assigned conversations, replies, approvals, and routing work to team members.',
   team_member:
-    'Only individually assigned client threads. Can draft replies; a team lead must approve and send.',
+    'Only individually assigned client threads. Can draft replies; a team lead, manager, or owner must approve and send.',
   bidder: 'Their conversations plus any that nobody has claimed yet.',
 }
 

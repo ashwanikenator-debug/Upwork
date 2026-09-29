@@ -8,9 +8,10 @@ import { requireCapability, requireUser } from '@/lib/auth'
 import { logActivity } from '@/lib/activity'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { countedWaitSeconds, waitLevel } from '@/lib/wait'
-import { loadProfile, resolveActingProfile } from '@/lib/upwork/profiles'
+import { loadProfile, resolveReplyProfile } from '@/lib/upwork/profiles'
 import { mcpTransport } from '@/lib/upwork/transport-mcp'
 import { MESSAGE_MAX_LENGTH, UpworkPolicyError } from '@/lib/upwork/types'
+import { canApproveTeamMemberReply } from '@/lib/approval'
 
 /**
  * Drafting a reply for someone else's Upwork profile to send.
@@ -34,6 +35,10 @@ export async function createDraft(input: {
 }) {
   const user = await requireCapability('inbox:draft')
 
+  if (user.role !== 'team_member') {
+    return { error: 'Your role sends replies directly; approval drafts are only for team members.' }
+  }
+
   const body = input.body.trim()
   if (!body) return { error: 'Nothing to send' }
   if (body.length > MESSAGE_MAX_LENGTH) {
@@ -44,24 +49,22 @@ export async function createDraft(input: {
 
   const supabase = createAdminClient()
 
-  // A team member cannot nominate a manager, owner or another member to bypass
-  // the requested review chain. Their draft must terminate at an active lead.
-  if (user.role === 'team_member') {
-    const { data: approver } = await supabase
-      .from('app_users')
-      .select('role, is_active')
-      .eq('id', input.ownerId)
-      .maybeSingle()
+  const { data: approver } = await supabase
+    .from('app_users')
+    .select('role, is_active')
+    .eq('id', input.ownerId)
+    .maybeSingle()
 
-    if (approver?.role !== 'team_lead' || !approver.is_active) {
-      return { error: 'A team member must send every draft to an active team lead for approval.' }
+  if (!approver || !canApproveTeamMemberReply(approver.role) || !approver.is_active) {
+    return {
+      error: 'Choose an active team lead, manager, or owner to approve this reply.',
     }
   }
 
   // The approver must genuinely be able to send there, or the draft can never
   // be delivered and we would be queueing something into a dead end.
   // Resolved through the grant model — room_access was retired by migration 0011.
-  const approverAccess = await resolveActingProfile(input.ownerId, input.roomId)
+  const approverAccess = await resolveReplyProfile(input.ownerId, input.roomId, approver.role)
 
   if (!approverAccess?.canSend) {
     return {
@@ -95,8 +98,8 @@ export async function createDraft(input: {
 }
 
 /**
- * Approve and send. Runs with the APPROVER's own Upwork token — only the person
- * who owns that profile can trigger this, and only for drafts addressed to them.
+ * Approve and send. Only the selected lead, manager, or owner can act on the
+ * draft, and they must have permission to send in its conversation.
  */
 export async function approveDraft(draftId: string) {
   const user = await requireUser()
@@ -111,8 +114,8 @@ export async function approveDraft(draftId: string) {
   if (!draft) return { error: 'That draft no longer exists' }
   if (draft.status !== 'pending') return { error: `That draft was already ${draft.status}` }
 
-  // Only the addressed profile owner may approve. Not a manager, not an owner —
-  // the whole point is that the person whose name goes on the message decides.
+  // A draft belongs to its selected approver; another privileged user cannot
+  // silently take it over.
   if (draft.owner_id !== user.id) {
     return { error: 'Only the teammate this draft is addressed to can send it from their profile' }
   }
@@ -122,14 +125,14 @@ export async function approveDraft(draftId: string) {
     .select('role')
     .eq('id', draft.author_id)
     .maybeSingle()
-  if (author?.role === 'team_member' && user.role !== 'team_lead') {
-    return { error: 'Only a team lead can approve a team member’s reply.' }
+  if (author?.role === 'team_member' && !canApproveTeamMemberReply(user.role)) {
+    return { error: 'Only a team lead, manager, or owner can approve a team member’s reply.' }
   }
 
   try {
     // Sends through the profile THIS approver holds for the room — under central
     // profiles they have no personal Upwork connection of their own.
-    const acting = await resolveActingProfile(user.id, draft.room_id)
+    const acting = await resolveReplyProfile(user.id, draft.room_id, user.role)
     if (!acting?.canSend) {
       return { error: 'You can no longer send in this conversation, so this draft cannot go out.' }
     }
@@ -220,8 +223,8 @@ export async function declineDraft(draftId: string, reason?: string) {
     .select('role')
     .eq('id', draft.author_id)
     .maybeSingle()
-  if (author?.role === 'team_member' && user.role !== 'team_lead') {
-    return { error: 'Only a team lead can decline a team member’s reply.' }
+  if (author?.role === 'team_member' && !canApproveTeamMemberReply(user.role)) {
+    return { error: 'Only a team lead, manager, or owner can decline a team member’s reply.' }
   }
 
   await supabase

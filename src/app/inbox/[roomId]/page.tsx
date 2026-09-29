@@ -37,6 +37,11 @@ import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { allowedWriteTools } from '@/lib/upwork/limits'
 import { can } from '@/lib/permissions'
+import {
+  canApproveTeamMemberReply,
+  canReplyWithoutProfileGrant,
+  requiresReplyApproval,
+} from '@/lib/approval'
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { Panel } from '@/components/ui'
 import { asWorkingContractStatus } from '@/lib/contract-status'
@@ -119,7 +124,7 @@ export default async function ThreadPage({
       supabase.from('v_room_participants').select('*').eq('room_id', roomId),
       supabase
         .from('v_room_profiles')
-        .select('profile_id, profile_label, send_requires_approval')
+        .select('profile_id, profile_label')
         .eq('room_id', roomId),
       supabase.from('room_grants').select('user_id, can_send').eq('room_id', roomId),
       supabase
@@ -189,30 +194,39 @@ export default async function ThreadPage({
         ? { id: roomProfiles![0]!.profile_id, label: roomProfiles![0]!.profile_label }
         : null)
 
-  // Whether this profile's holder wants to read replies before they go out. Read
-  // HERE rather than discovered inside sendReply(): the composer used to offer an
-  // enabled Send button, take the click and then refuse, which presents a
-  // deliberate policy as a failure. Off by default since 0025.
-  const requiresApproval = Boolean(
-    (roomProfiles ?? []).find((p) => p.profile_id === actingProfile?.id)
-      ?.send_requires_approval,
-  )
-  const hasRoomAccess = Boolean(myGrant?.can_send)
+  // Approval follows the portal user's role, not the Upwork profile selected
+  // for the conversation. Leads, managers, owners and bidders send directly;
+  // only a team member submits a draft for review.
+  const requiresApproval = requiresReplyApproval(user.role)
+  const hasRoomAccess =
+    Boolean(myGrant?.can_send) ||
+    canReplyWithoutProfileGrant(user.role, assignment?.assigned_to === user.id)
   const canSend =
     can(user, 'inbox:send') && allowedWriteTools().has('send_message') && hasRoomAccess
   const canDraft = can(user, 'inbox:draft')
   const canAssignThread = can(user, 'inbox:assign') || can(user, 'inbox:assign_team')
   const assignableMembers =
     user.role === 'team_lead' ? (members ?? []).filter((m) => m.role === 'team_member') : (members ?? [])
-  const approvers = participantList
-    .filter((p) => p.can_send && (user.role !== 'team_member' || p.role === 'team_lead'))
+  const participantApprovers = participantList
+    .filter((p) => p.can_send && canApproveTeamMemberReply(p.role))
     .map((p) => ({ id: p.user_id, name: p.full_name || p.email }))
+  const globalApprovers = (members ?? [])
+    .filter((member) => member.role === 'owner' || member.role === 'manager')
+    .map((member) => ({ id: member.id, name: member.full_name || member.email }))
+  const approvers = Object.values(
+    [...participantApprovers, ...globalApprovers].reduce<
+      Record<string, { id: string; name: string }>
+    >((byId, approver) => {
+      byId[approver.id] = approver
+      return byId
+    }, {}),
+  )
 
   const blockedReason = !can(user, 'inbox:send')
     ? 'Your role cannot send replies.'
     : !myGrant
-      ? 'You have not been granted access to this conversation. An owner grants it under Profiles.'
-      : !myGrant.can_send
+      ? 'You do not have sending access to this conversation.'
+      : !hasRoomAccess
         ? 'Your access to this conversation is read-only.'
         : null
   const memberNames = new Map(
@@ -379,7 +393,7 @@ export default async function ThreadPage({
               memberNames={Object.fromEntries(memberNames)}
             />
 
-            {canSend && !requiresApproval ? (
+            {canSend ? (
               <Composer
                 roomId={roomId}
                 canSend
@@ -387,27 +401,11 @@ export default async function ThreadPage({
                 actingProfile={actingProfile}
                 senderName={user.full_name || user.email}
               />
-            ) : canSend && requiresApproval ? (
-              // Granted to send, but this profile's holder reviews first. Same
-              // draft flow, different reason — and said before you type, not after.
+            ) : requiresApproval && canDraft ? (
               <DraftComposer
                 roomId={roomId}
                 approvers={approvers}
-                reason={`${actingProfile?.label ?? 'This profile'} reviews replies before they go out, so this goes to their approvals queue.`}
-              />
-            ) : user.role === 'team_member' && canDraft ? (
-              <DraftComposer
-                roomId={roomId}
-                approvers={approvers}
-                reason="Your role prepares replies for a team lead to review. You cannot send directly."
-              />
-            ) : canDraft && !hasRoomAccess ? (
-              // They may reply, but not from their own profile in this thread —
-              // so offer to write it for someone who can send it.
-              <DraftComposer
-                roomId={roomId}
-                approvers={approvers}
-                reason="You cannot send in this conversation from a profile you hold."
+                reason="Your team-member role prepares replies for a team lead, manager, or owner to review. You cannot send directly."
               />
             ) : (
               <Composer

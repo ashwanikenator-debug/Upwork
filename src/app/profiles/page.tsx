@@ -3,7 +3,6 @@ import { ConnectProfile } from '@/components/connect-profile'
 import { ProfileCard } from '@/components/profile-card'
 import { Notice } from '@/components/ui'
 import { requireCapability } from '@/lib/auth'
-import { can } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -75,7 +74,6 @@ export default async function ProfilesPage() {
               profile={profile}
               members={members ?? []}
               grants={grantsByProfile.get(profile.id) ?? []}
-              canChangeApproval={can(user, 'roles:manage')}
             />
           ))}
         </div>

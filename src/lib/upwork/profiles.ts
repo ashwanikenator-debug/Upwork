@@ -6,6 +6,8 @@ import { SELF_IMPOSED } from './limits'
 import { refreshAccessToken, revokeToken, type TokenResponse } from './oauth'
 import { UpworkPolicyError, type ConnectedUser } from './types'
 import { formatTime } from '@/lib/format'
+import type { AppRole } from '@/lib/database.types'
+import { canReplyWithoutProfileGrant } from '@/lib/approval'
 
 /**
  * Portal-owned Upwork profiles.
@@ -26,7 +28,6 @@ type StoredProfile = {
   label: string
   upwork_user_id: string | null
   org_uid: string
-  send_requires_approval: boolean
   access_token_ct: string
   access_token_iv: string
   access_token_tag: string
@@ -41,7 +42,6 @@ type StoredProfile = {
 export type ActingProfile = ConnectedUser & {
   profileId: string
   label: string
-  sendRequiresApproval: boolean
 }
 
 function sealTokens(tokens: TokenResponse) {
@@ -157,7 +157,6 @@ export async function loadProfile(
   return {
     profileId: row.id,
     label: row.label,
-    sendRequiresApproval: row.send_requires_approval,
     // userId carries the PROFILE id here: rate limiting and the circuit breaker
     // are per Upwork identity, which is what Upwork actually throttles.
     userId: row.id,
@@ -226,6 +225,45 @@ export async function resolveActingProfile(
   const sender = rows.find((r) => r.can_send)
   const chosen = sender ?? rows[0]
   return { profileId: chosen.profile_id, canSend: Boolean(sender) }
+}
+
+/**
+ * Resolve the profile used for a direct reply or an approval send.
+ *
+ * Profile grants still control ordinary profile-scoped access. Owners and
+ * managers, however, are allowed to reply in every room their role can see;
+ * team leads may reply in a room explicitly assigned to them. This keeps a
+ * read-only/missing profile grant from incorrectly turning a sending role into
+ * an approval-only user.
+ */
+export async function resolveReplyProfile(
+  userId: string,
+  roomId: string,
+  role: AppRole,
+): Promise<{ profileId: string; canSend: boolean } | null> {
+  const granted = await resolveActingProfile(userId, roomId)
+  if (granted?.canSend) return granted
+
+  const supabase = createAdminClient()
+  const { data: assignment } = await supabase
+    .from('assignments')
+    .select('assigned_to')
+    .eq('target_type', 'room')
+    .eq('target_id', roomId)
+    .maybeSingle()
+
+  if (!canReplyWithoutProfileGrant(role, assignment?.assigned_to === userId)) return granted
+
+  if (granted) return { ...granted, canSend: true }
+
+  const { data: roomProfile } = await supabase
+    .from('room_profiles')
+    .select('profile_id')
+    .eq('room_id', roomId)
+    .limit(1)
+    .maybeSingle()
+
+  return roomProfile ? { profileId: roomProfile.profile_id, canSend: true } : null
 }
 
 export async function recordProfileOutcome(profileId: string, ok: boolean) {

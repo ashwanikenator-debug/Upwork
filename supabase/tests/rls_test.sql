@@ -308,24 +308,21 @@ select pg_temp.check('a granted chat becomes visible despite assigned-only scope
   (select count(*) from public.up_rooms where room_id='room_ada'), 1::bigint);
 reset role;
 
--- Approval is OPT-IN as of 0025. The old default was ON, which meant every
--- profile blocked every reply from anyone but its holder — the review step
--- prevented the work the portal exists to do. The access decision is
--- profile_grants.can_send; this is a review preference on top of it.
-select pg_temp.check('new profiles do NOT require approval — it is opt-in per profile',
+-- Approval is role-based as of 0038. The compatibility column is fixed false;
+-- only a portal user with role=team_member enters the approval workflow.
+select pg_temp.check('profiles never impose approval on sending roles',
   (select bool_or(send_requires_approval) from public.upwork_profiles), false);
 
--- And it can still be turned on where an owner wants it, which is the whole
--- point of it being per profile rather than a global setting.
 do $$
-declare v_id uuid;
 begin
-  select id into v_id from public.upwork_profiles limit 1;
-  update public.upwork_profiles set send_requires_approval = true where id = v_id;
+  begin
+    update public.upwork_profiles set send_requires_approval = true
+      where id = (select id from public.upwork_profiles limit 1);
+    raise exception 'FAIL  per-profile approval was NOT blocked';
+  exception when check_violation then
+    raise notice 'PASS  per-profile approval blocked (%)', sqlerrm;
+  end;
 end$$;
-select pg_temp.check('approval can be switched on for one profile',
-  (select count(*) from public.upwork_profiles where send_requires_approval), 1::bigint);
-update public.upwork_profiles set send_requires_approval = false;
 
 -- --------------------------------------------------- member deactivation
 -- The lead currently holds a profile grant and a per-chat grant.

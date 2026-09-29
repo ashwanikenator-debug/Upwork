@@ -11,7 +11,7 @@ import { createClient } from '@/lib/supabase/server'
 import {
   allActiveProfiles,
   loadProfile,
-  resolveActingProfile,
+  resolveReplyProfile,
 } from '@/lib/upwork/profiles'
 import { syncAllProfiles } from '@/lib/upwork/sync'
 import { mcpTransport } from '@/lib/upwork/transport-mcp'
@@ -76,7 +76,7 @@ export async function syncThread(roomId: string) {
   const user = await requireUser()
 
   try {
-    const acting = await resolveActingProfile(user.id, roomId)
+    const acting = await resolveReplyProfile(user.id, roomId, user.role)
     if (!acting) return { error: 'You do not have access to this conversation.' }
 
     const profile = await loadProfile(acting.profileId, user.id)
@@ -126,7 +126,7 @@ export async function sendReply(
   }
 
   try {
-    const acting = await resolveActingProfile(user.id, roomId)
+    const acting = await resolveReplyProfile(user.id, roomId, user.role)
     if (!acting) {
       return {
         error:
@@ -139,17 +139,6 @@ export async function sendReply(
     }
 
     const profile = await loadProfile(acting.profileId, user.id)
-
-    // With approval required, the profile holder is the one who actually sends.
-    if (profile.sendRequiresApproval) {
-      return {
-        error:
-          `Replies through ${profile.label} need its account holder to approve. ` +
-          `Write it as a draft and it will appear in their approvals queue.`,
-        needsApproval: true,
-        profileLabel: profile.label,
-      }
-    }
 
     // How long the client had been waiting, captured at the moment we answer.
     //

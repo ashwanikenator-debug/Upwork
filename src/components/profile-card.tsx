@@ -7,7 +7,6 @@ import {
   grantProfile,
   removeProfile,
   revokeProfileGrant,
-  setProfileApproval,
 } from '@/app/profiles/actions'
 
 type Member = { id: string; full_name: string | null; email: string; role: string }
@@ -19,7 +18,6 @@ type Profile = {
   upwork_user_name: string | null
   org_name: string | null
   org_role: string | null
-  send_requires_approval: boolean
   is_active: boolean
   connect_error: string | null
   room_count: number
@@ -30,12 +28,10 @@ export function ProfileCard({
   profile,
   members,
   grants,
-  canChangeApproval,
 }: {
   profile: Profile
   members: Member[]
   grants: Grant[]
-  canChangeApproval: boolean
 }) {
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
@@ -74,38 +70,6 @@ export function ProfileCard({
           {profile.connect_error}
         </p>
       )}
-
-      {/* Approval setting -------------------------------------------------- */}
-      <div className="mt-4 rounded-[--radius-sm] bg-sunk p-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium">
-              {profile.send_requires_approval
-                ? 'Replies need the account holder to approve'
-                : 'Granted members send directly under this profile'}
-            </p>
-            <p className="mt-0.5 text-xs text-soft">
-              {profile.send_requires_approval
-                ? 'The holder clicks approve, so they are genuinely the sender. Keeps this inside Upwork’s rules.'
-                : 'Messages go out under this profile on someone else’s say-so — what Upwork’s account-sharing rule prohibits.'}
-            </p>
-          </div>
-          {canChangeApproval && (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() =>
-                run(() => setProfileApproval(profile.id, !profile.send_requires_approval))
-              }
-              className={`shrink-0 rounded-[--radius-sm] border px-3 py-1.5 text-xs disabled:opacity-50 ${
-                profile.send_requires_approval ? 'hover:text-warn' : 'text-warn hover:text-ok'
-              }`}
-            >
-              {profile.send_requires_approval ? 'Allow direct send' : 'Require approval'}
-            </button>
-          )}
-        </div>
-      </div>
 
       {/* Grants ------------------------------------------------------------ */}
       <div className="mt-4">

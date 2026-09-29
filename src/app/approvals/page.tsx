@@ -9,8 +9,8 @@ import { WORKING_CONTRACT_STATUSES } from '@/lib/contract-status'
 /**
  * The queue of replies waiting for this person to review and send.
  *
- * Only the selected approver sees their queue. Team-member drafts are addressed
- * to a team lead; profile-review drafts remain addressed to a profile holder.
+ * Only the selected approver sees their queue. Team-member drafts may be
+ * addressed to a team lead, manager, or owner who can send in the chat.
  */
 export default async function ApprovalsPage() {
   const user = await requireUser()

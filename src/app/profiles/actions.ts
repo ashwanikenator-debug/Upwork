@@ -266,35 +266,6 @@ export async function grantRoom(roomId: string, userId: string, profileId: strin
   return { ok: true }
 }
 
-/**
- * Whether replies through this profile need the profile holder to approve.
- *
- * Leaving this ON keeps the account holder as the actual sender. Turning it OFF
- * lets granted members send under the profile directly — which Upwork's
- * account-sharing rule does not permit, so the change is audited explicitly.
- */
-export async function setProfileApproval(profileId: string, required: boolean) {
-  const actor = await requireCapability('roles:manage')
-
-  const { error } = await createAdminClient()
-    .from('upwork_profiles')
-    .update({ send_requires_approval: required })
-    .eq('id', profileId)
-
-  if (error) return { error: error.message }
-
-  await logActivity({
-    actorId: actor.id,
-    action: required ? 'profile.approval_enabled' : 'profile.approval_disabled',
-    targetType: 'profile',
-    targetId: profileId,
-    payload: { sendRequiresApproval: required },
-  })
-
-  revalidatePath('/profiles')
-  return { ok: true }
-}
-
 export async function removeProfile(profileId: string) {
   const actor = await requireCapability('roles:manage')
   await disconnectProfile(profileId)

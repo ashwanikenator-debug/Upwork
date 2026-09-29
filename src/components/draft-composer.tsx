@@ -11,8 +11,8 @@ type Approver = { id: string; name: string }
  * Composing a reply for another teammate to review and send.
  *
  * Shown when the signed-in member cannot post to this conversation from their
- * own Upwork account. Team members always use this path and can address only a
- * team lead; other roles may use it when a profile has review enabled.
+ * own Upwork account. Only team members use this path; they may address a team
+ * lead, manager, or owner who is able to send in the conversation.
  */
 export function DraftComposer({
   roomId,
@@ -38,8 +38,8 @@ export function DraftComposer({
       <div className="rounded-[--radius] border bg-surface p-4 text-sm">
         <p className="font-medium text-stop">No eligible approver yet</p>
         <p className="mt-1 text-soft">
-          {reason} A team lead with permission to send in this conversation must be given profile
-          or chat access before a draft can be submitted.
+          {reason} A team lead, manager, or owner with permission to send in this conversation must
+          be given profile or chat access before a draft can be submitted.
         </p>
       </div>
     )
