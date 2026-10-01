@@ -134,6 +134,8 @@ verify_rest() {
 }
 
 REST_CHECKS=(
+  team_workload_settings
+  project_workload_plans
   upwork_profiles
   profile_performance_snapshots
   profile_feedback_entries

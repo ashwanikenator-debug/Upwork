@@ -458,6 +458,8 @@ type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
 export type Database = {
   public: {
     Tables: {
+      team_workload_settings: Table<import('./workload').WorkloadSetting>
+      project_workload_plans: Table<import('./workload').WorkloadPlan>
       app_users: Table<AppUser>
       upwork_connections: Table<
         UpworkConnection,

@@ -71,6 +71,7 @@ export default async function TeamPage() {
         meta="Members sign into the portal and work through the profiles you grant them. Nobody connects an Upwork account of their own."
       >
         <InviteMember canCreateOwner={can(user, 'roles:manage')} />
+        <Link href="/workload" className={buttonClass()}>Team workload</Link>
       </PageHead>
 
       {error && <Notice tone="stop">Could not load the roster: {error.message}</Notice>}

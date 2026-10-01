@@ -429,6 +429,34 @@ select pg_temp.check('owner sees system activity',
 reset role;
 
 -- ------------------------------------------------------- TTL + budget ledger
+insert into public.team_workload_settings (user_id, lead_id, weekly_capacity)
+values ('55555555-5555-5555-5555-555555555555', '44444444-4444-4444-4444-444444444444', 40);
+insert into public.project_workload_plans (contract_id, user_id, weekly_hours)
+values ('workload_contract', '55555555-5555-5555-5555-555555555555', 12);
+
+set role authenticated;
+set request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
+select pg_temp.check('manager sees workload settings', (select count(*) from public.team_workload_settings), 1::bigint);
+select pg_temp.check('manager sees project plans', (select count(*) from public.project_workload_plans), 1::bigint);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select pg_temp.check('owner sees project plans', (select count(*) from public.project_workload_plans), 1::bigint);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '55555555-5555-5555-5555-555555555555';
+select pg_temp.check('member cannot read planning data', (select count(*) from public.project_workload_plans), 0::bigint);
+select pg_temp.check('member cannot read reporting lines', (select count(*) from public.team_workload_settings), 0::bigint);
+do $$ begin
+  insert into public.project_workload_plans (contract_id, user_id, weekly_hours)
+  values ('forged', auth.uid(), 0);
+  raise exception 'FAIL member wrote a project plan';
+exception when insufficient_privilege then
+  raise notice 'PASS member cannot forge project planning data';
+end $$;
+reset role;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+
 update public.up_rooms set fetched_at = now() - interval '30 hours' where room_id='room_free';
 select pg_temp.check('expire_upwork_mirror drops rows past the 24h ToS ceiling',
   (select deleted from public.expire_upwork_mirror() where table_name='up_rooms'), 1::bigint);
