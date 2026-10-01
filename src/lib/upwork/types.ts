@@ -210,7 +210,7 @@ export interface UpworkTransport {
 }
 
 /** Upwork rejects anything longer; validate before sending, never truncate. */
-export const MESSAGE_MAX_LENGTH = 10_240
+export { MESSAGE_MAX_LENGTH } from './message-limits'
 
 /** Thrown when a call is refused locally, before any request reaches Upwork. */
 export class UpworkPolicyError extends Error {

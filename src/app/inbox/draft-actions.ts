@@ -12,6 +12,7 @@ import { loadProfile, resolveReplyProfile } from '@/lib/upwork/profiles'
 import { mcpTransport } from '@/lib/upwork/transport-mcp'
 import { MESSAGE_MAX_LENGTH, UpworkPolicyError } from '@/lib/upwork/types'
 import { canApproveTeamMemberReply } from '@/lib/approval'
+import { prepareDraftReview } from '@/lib/draft-review'
 
 /**
  * Drafting a reply for someone else's Upwork profile to send.
@@ -101,7 +102,7 @@ export async function createDraft(input: {
  * Approve and send. Only the selected lead, manager, or owner can act on the
  * draft, and they must have permission to send in its conversation.
  */
-export async function approveDraft(draftId: string) {
+export async function approveDraft(draftId: string, editedBody?: string, expectedBody?: string) {
   const user = await requireUser()
   const supabase = createAdminClient()
 
@@ -112,22 +113,11 @@ export async function approveDraft(draftId: string) {
     .maybeSingle()
 
   if (!draft) return { error: 'That draft no longer exists' }
-  if (draft.status !== 'pending') return { error: `That draft was already ${draft.status}` }
-
-  // A draft belongs to its selected approver; another privileged user cannot
-  // silently take it over.
-  if (draft.owner_id !== user.id) {
-    return { error: 'Only the teammate this draft is addressed to can send it from their profile' }
-  }
-
-  const { data: author } = await supabase
-    .from('app_users')
-    .select('role')
-    .eq('id', draft.author_id)
-    .maybeSingle()
-  if (author?.role === 'team_member' && !canApproveTeamMemberReply(user.role)) {
-    return { error: 'Only a team lead, manager, or owner can approve a team member’s reply.' }
-  }
+  const review = prepareDraftReview(user, draft, editedBody, expectedBody)
+  if ('error' in review) return review
+  let claimed = false
+  let sendAttempted = false
+  let delivered = false
 
   try {
     // Sends through the profile THIS approver holds for the room — under central
@@ -140,9 +130,28 @@ export async function approveDraft(draftId: string) {
     const profile = await loadProfile(acting.profileId, user.id)
     const waited = await measureReplyWait(draft.room_id)
 
-    await mcpTransport.sendMessage(profile, draft.room_id, draft.body)
+    // Claim this exact pending version before any external send. The original
+    // body stays immutable; the reviewed text is stored in the audit entry.
+    const { data: claim, error: claimError } = await supabase.from('outbound_drafts')
+      .update({ decided_by: user.id, decided_at: new Date().toISOString(), error: null })
+      .eq('id', draftId).eq('status', 'pending').eq('updated_at', draft.updated_at)
+      .is('decided_at', null).select('id').maybeSingle()
+    if (claimError) return { error: 'Could not reserve this draft. Nothing was sent; please try again.' }
+    if (!claim) return { error: 'This draft changed or is already being processed. Refresh before trying again.' }
+    claimed = true
 
-    await supabase
+    const { error: auditError } = await supabase.from('activity_log').insert({
+      actor_id: user.id, action: 'draft.reviewed', target_type: 'room', target_id: draft.room_id,
+      payload: { draftId, writtenBy: draft.author_id, reviewedBy: user.id, edited: review.edited,
+        originalBody: draft.body, reviewedBody: review.body }, succeeded: true,
+    })
+    if (auditError) throw new Error('Could not save the review history. Nothing was sent; please try again.')
+
+    sendAttempted = true
+    await mcpTransport.sendMessage(profile, draft.room_id, review.body)
+    delivered = true
+
+    const { data: saved, error: saveError } = await supabase
       .from('outbound_drafts')
       .update({
         status: 'approved',
@@ -151,7 +160,8 @@ export async function approveDraft(draftId: string) {
         sent_at: new Date().toISOString(),
         error: null,
       })
-      .eq('id', draftId)
+      .eq('id', draftId).eq('status', 'pending').eq('decided_by', user.id).select('id').maybeSingle()
+    if (saveError || !saved) throw new Error('The client message was sent, but its approval status could not be saved. Do not send it again; contact an owner to reconcile this draft.')
 
     // Attribution records BOTH people: the client sees the owner, but internally
     // the trail must show who actually wrote it.
@@ -159,7 +169,7 @@ export async function approveDraft(draftId: string) {
       {
         room_id: draft.room_id,
         author_id: draft.author_id,
-        body_sha: createHash('sha256').update(draft.body.trim()).digest('hex'),
+        body_sha: createHash('sha256').update(review.body).digest('hex'),
       },
       { onConflict: 'room_id,body_sha' },
     )
@@ -175,6 +185,8 @@ export async function approveDraft(draftId: string) {
         writtenBy: draft.author_id,
         sentBy: user.id,
         viaApproval: true,
+        editedBy: review.edited ? user.id : null,
+        finalBody: review.body,
         // Same measurement as a direct send, so approved replies are not
         // silently missing from reply-time figures.
         ...waited,
@@ -186,21 +198,29 @@ export async function approveDraft(draftId: string) {
     revalidatePath('/approvals')
     return { ok: true }
   } catch (err) {
-    const message = friendly(err)
+    // Policy refusals are explicitly local: no request reached Upwork.
+    if (!delivered && err instanceof UpworkPolicyError) sendAttempted = false
+    const message = sendAttempted && !delivered
+      ? `Delivery could not be confirmed. Do not retry this draft until an owner checks the client conversation. ${friendly(err)}`
+      : friendly(err)
 
-    await supabase.from('outbound_drafts').update({ error: message }).eq('id', draftId)
+    if (claimed) await supabase.from('outbound_drafts').update({ error: message,
+      ...(!sendAttempted ? { decided_at: null, decided_by: null } : {}),
+    }).eq('id', draftId).eq('status', 'pending').eq('decided_by', user.id)
     await logActivity({
       actorId: user.id,
       action: 'draft.send_failed',
       targetType: 'room',
       targetId: draft.room_id,
-      payload: { draftId },
+      payload: { draftId, deliveryUncertain: sendAttempted && !delivered, delivered },
       succeeded: false,
       error: message,
     })
 
-    // Stays pending so it can be retried rather than silently lost.
-    return { error: message }
+    revalidatePath('/approvals')
+    revalidatePath(`/inbox/${draft.room_id}`)
+    // Unknown delivery remains claimed: blindly retrying could send twice.
+    return { error: message, locked: sendAttempted }
   }
 }
 
@@ -227,7 +247,7 @@ export async function declineDraft(draftId: string, reason?: string) {
     return { error: 'Only a team lead, manager, or owner can decline a team member’s reply.' }
   }
 
-  await supabase
+  const { data: declined, error: declineError } = await supabase
     .from('outbound_drafts')
     .update({
       status: 'declined',
@@ -235,7 +255,8 @@ export async function declineDraft(draftId: string, reason?: string) {
       decided_by: user.id,
       decided_at: new Date().toISOString(),
     })
-    .eq('id', draftId)
+    .eq('id', draftId).eq('status', 'pending').is('decided_at', null).select('id').maybeSingle()
+  if (declineError || !declined) return { error: 'This draft changed or is being sent. Refresh before declining it.' }
 
   await logActivity({
     actorId: user.id,
@@ -264,7 +285,9 @@ export async function withdrawDraft(draftId: string) {
   if (draft.author_id !== user.id) return { error: 'Only the author can withdraw a draft' }
   if (draft.status !== 'pending') return { error: `That draft was already ${draft.status}` }
 
-  await supabase.from('outbound_drafts').update({ status: 'withdrawn' }).eq('id', draftId)
+  const { data: withdrawn, error: withdrawError } = await supabase.from('outbound_drafts').update({ status: 'withdrawn' })
+    .eq('id', draftId).eq('status', 'pending').is('decided_at', null).select('id').maybeSingle()
+  if (withdrawError || !withdrawn) return { error: 'This draft changed or is being sent. Refresh before withdrawing it.' }
 
   await logActivity({
     actorId: user.id,

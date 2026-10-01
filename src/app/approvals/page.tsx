@@ -45,7 +45,7 @@ export default async function ApprovalsPage() {
     <AppShell user={user}>
       <h1 className="text-2xl font-semibold tracking-tight">Approvals</h1>
       <p className="mt-1 max-w-2xl text-sm text-soft">
-        Replies your teammates submitted for review. Read the conversation, then approve and send
+        Replies your teammates submitted for review. Read the conversation, edit the message if needed, then approve and send
         or decline with feedback. Every decision is recorded in the activity log.
       </p>
 
@@ -64,6 +64,7 @@ export default async function ApprovalsPage() {
                 body={draft.body}
                 note={draft.note}
                 error={draft.error}
+                sending={Boolean(draft.decided_at)}
                 createdAt={draft.created_at}
                 authorName={authorName.get(draft.author_id) ?? 'A teammate'}
                 roomName={room?.name ?? 'Conversation'}

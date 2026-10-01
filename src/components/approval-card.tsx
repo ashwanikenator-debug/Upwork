@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 
 import { approveDraft, declineDraft } from '@/app/inbox/draft-actions'
 import { formatDateTime } from '@/lib/format'
+import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
 
 export function ApprovalCard({
   draftId,
@@ -16,6 +17,7 @@ export function ApprovalCard({
   roomName,
   roomTopic,
   roomHref,
+  sending = false,
 }: {
   draftId: string
   body: string
@@ -26,18 +28,42 @@ export function ApprovalCard({
   roomName: string
   roomTopic: string | null
   roomHref: string
+  sending?: boolean
 }) {
+  const [editing, setEditing] = useState(false)
+  const [reviewBody, setReviewBody] = useState(body)
+  const [locked, setLocked] = useState(false)
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
   const [result, setResult] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [pending, startTransition] = useTransition()
+  const blocked = pending || sending || locked
+  const finalBody = editing ? reviewBody : body
+  const changed = finalBody.trim() !== body.trim()
+  const valid = finalBody.trim().length > 0 && finalBody.trim().length <= MESSAGE_MAX_LENGTH
+
+  useEffect(() => {
+    if (!changed || (result && !failed)) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed, result, failed])
 
   function approve() {
+    if (blocked || !valid) return
     setResult(null)
     startTransition(async () => {
-      const response = await approveDraft(draftId)
+      let response
+      try { response = await approveDraft(draftId, finalBody, body) }
+      catch {
+        setFailed(true)
+        setLocked(true)
+        setResult('Could not confirm the result. Check the conversation and refresh before trying again. Your edited text remains here.')
+        return
+      }
       if (response?.error) {
+        if ('locked' in response && response.locked) setLocked(true)
         setFailed(true)
         setResult(response.error)
         return
@@ -78,7 +104,17 @@ export function ApprovalCard({
         </span>
       </div>
 
-      <p className="mt-3 whitespace-pre-wrap rounded-[--radius-sm] bg-sunk p-3 text-sm">{body}</p>
+      {editing ? <div className="mt-3">
+        <label htmlFor={`review-${draftId}`} className="text-sm font-medium">Message to send to the client</label>
+        <textarea id={`review-${draftId}`} value={reviewBody} onChange={(event) => setReviewBody(event.target.value)}
+          disabled={blocked} rows={12} maxLength={MESSAGE_MAX_LENGTH}
+          className="mt-2 w-full rounded border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-action disabled:opacity-60" />
+        <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-soft"><span>Edits are sent only when you approve. Original draft stays in history.</span><span>{reviewBody.length.toLocaleString()} / {MESSAGE_MAX_LENGTH.toLocaleString()}</span></div>
+        {!valid && <p className="mt-1 text-xs text-stop">Enter a message within the character limit.</p>}
+        <details className="mt-2 text-xs"><summary className="cursor-pointer text-soft">View original draft by {authorName}</summary><p className="mt-2 whitespace-pre-wrap break-words rounded bg-sunk p-3">{body}</p></details>
+      </div> : <p className="mt-3 whitespace-pre-wrap break-words rounded-[--radius-sm] bg-sunk p-3 text-sm">{body}</p>}
+
+      {(sending || locked) && <p role="status" className="mt-2 text-sm text-warn">Sending or awaiting delivery verification. Check the conversation; do not send a duplicate.</p>}
 
       {note && (
         <p className="mt-2 text-xs text-soft">
@@ -104,7 +140,7 @@ export function ApprovalCard({
             <button
               type="button"
               onClick={decline}
-              disabled={pending}
+              disabled={blocked}
               className="rounded-[--radius-sm] bg-stop px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >
               {pending ? '…' : 'Confirm decline'}
@@ -112,6 +148,7 @@ export function ApprovalCard({
             <button
               type="button"
               onClick={() => setDeclining(false)}
+              disabled={blocked}
               className="rounded-[--radius-sm] border px-3 py-1.5 text-sm"
             >
               Cancel
@@ -119,19 +156,22 @@ export function ApprovalCard({
           </div>
         </div>
       ) : (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" disabled={blocked} onClick={() => {
+            if (editing) { setReviewBody(body); setEditing(false) } else setEditing(true)
+          }} className="rounded-[--radius-sm] border px-3 py-2 text-sm disabled:opacity-50">{editing ? 'Cancel edits' : 'Edit message'}</button>
           <button
             type="button"
             onClick={approve}
-            disabled={pending}
+            disabled={blocked || !valid}
             className="rounded-[--radius-sm] bg-action px-3.5 py-2 text-sm font-medium text-action-ink disabled:opacity-50"
           >
-            {pending ? 'Sending…' : 'Approve & send'}
+            {pending ? 'Sending…' : changed ? 'Approve & send edited message' : 'Approve & send'}
           </button>
           <button
             type="button"
             onClick={() => setDeclining(true)}
-            disabled={pending}
+            disabled={blocked}
             className="rounded-[--radius-sm] border px-3 py-2 text-sm text-soft hover:text-stop"
           >
             Decline

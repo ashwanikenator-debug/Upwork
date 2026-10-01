@@ -58,7 +58,7 @@ const DESCRIBE: Record<string, Describer> = {
     verb: 'replied to',
     note:
       payload.viaApproval === true
-        ? `draft written by ${person(payload.writtenBy) ?? 'a teammate'}; approved and sent`
+        ? `draft written by ${person(payload.writtenBy) ?? 'a teammate'}; ${payload.editedBy ? 'edited, ' : ''}approved and sent`
         : null,
   }),
   'inbox.reply_failed': () => ({ verb: 'failed to reply to' }),
@@ -85,14 +85,13 @@ const DESCRIBE: Record<string, Describer> = {
     verb: 'wrote a draft for',
     to: person(payload.ownerId),
   }),
-  // Approving a draft logs inbox.replied, not a draft.* action — the reply is the
-  // thing that happened. Only the decline has its own entry, and it carries the
-  // reason rather than an author id.
+  // Review history precedes delivery; only inbox.replied confirms a send.
   'draft.declined': ({ payload }) => ({
     verb: 'declined a draft on',
     note: typeof payload.reason === 'string' && payload.reason ? `“${payload.reason}”` : null,
   }),
   'draft.withdrawn': () => ({ verb: 'withdrew their draft for' }),
+  'draft.reviewed': ({ payload, person }) => ({ verb: payload.edited ? 'edited and approved a draft for sending to' : 'approved a draft for sending to', note: `Original author: ${person(payload.writtenBy) ?? 'a teammate'}; delivery is recorded separately.` }),
   'draft.send_failed': () => ({ verb: 'failed to send an approved draft for' }),
 
   'room.granted': ({ payload, person, profile }) => ({
@@ -265,6 +264,12 @@ export function ActivityFeed({
 
             {described.note && <p className="ml-5 text-[11px] text-faint">{described.note}</p>}
             {e.error && <p className="ml-5 text-[11px] text-stop">{e.error}</p>}
+            {e.action === 'draft.reviewed' && typeof payload.originalBody === 'string' && typeof payload.reviewedBody === 'string' && <details className="ml-5 mt-2">
+              <summary className="cursor-pointer text-soft">View original and approved message</summary>
+              <p className="mt-2 font-medium">Original draft</p><p className="mt-1 whitespace-pre-wrap break-words rounded bg-sunk p-2">{payload.originalBody}</p>
+              <p className="mt-2 font-medium">Approved message · check delivery entry for send outcome</p><p className="mt-1 whitespace-pre-wrap break-words rounded bg-sunk p-2">{payload.reviewedBody}</p>
+            </details>}
+            {e.action === 'inbox.replied' && typeof payload.finalBody === 'string' && <details className="ml-5 mt-2"><summary className="cursor-pointer text-soft">View sent message</summary><p className="mt-1 whitespace-pre-wrap break-words rounded bg-sunk p-2">{payload.finalBody}</p></details>}
           </li>
         )
       })}

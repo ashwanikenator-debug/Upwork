@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react'
 
-import { approveDraft, withdrawDraft } from '@/app/inbox/draft-actions'
+import { withdrawDraft } from '@/app/inbox/draft-actions'
+import { ApprovalCard } from '@/components/approval-card'
 import type { OutboundDraft } from '@/lib/database.types'
 
 /**
@@ -39,6 +40,11 @@ export function PendingDrafts({
         const mineToApprove = draft.owner_id === currentUserId
         const mineToWithdraw = draft.author_id === currentUserId
 
+        if (mineToApprove) return <ApprovalCard key={draft.id} draftId={draft.id} body={draft.body}
+          note={draft.note} error={draft.error} sending={Boolean(draft.decided_at)} createdAt={draft.created_at}
+          authorName={memberNames[draft.author_id] ?? 'a teammate'} roomName="Reply awaiting your approval"
+          roomTopic={null} roomHref={`/inbox/${draft.room_id}`} />
+
         return (
           <div
             key={draft.id}
@@ -60,28 +66,10 @@ export function PendingDrafts({
 
             {(mineToApprove || mineToWithdraw) && (
               <div className="mt-2 flex gap-2">
-                {mineToApprove && (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() =>
-                      startTransition(async () => {
-                        const r = await approveDraft(draft.id)
-                        setHandled((h) => ({
-                          ...h,
-                          [draft.id]: r?.error ?? 'Approved and sent.',
-                        }))
-                      })
-                    }
-                    className="rounded-[--radius-sm] bg-action px-3 py-1.5 text-xs font-medium text-action-ink disabled:opacity-50"
-                  >
-                    Approve &amp; send
-                  </button>
-                )}
                 {mineToWithdraw && (
                   <button
                     type="button"
-                    disabled={pending}
+                    disabled={pending || Boolean(draft.decided_at)}
                     onClick={() =>
                       startTransition(async () => {
                         const r = await withdrawDraft(draft.id)
