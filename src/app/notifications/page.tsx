@@ -18,7 +18,7 @@ export default async function NotificationsPage({searchParams}: {searchParams:Pr
   const href=(nextPage:number,nextFilter=filter)=>`/notifications?filter=${nextFilter}&page=${nextPage}`
   return <AppShell user={user}>
     <AutoRefresh seconds={30} />
-    <PageHead title="Notifications" meta="Team changes, project assignments and work that needs your attention."><NotificationSoundControl /></PageHead>
+    <div className="mb-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]"><PageHead title="Notifications" meta="Team changes, project assignments and work that needs your attention." /><NotificationSoundControl /></div>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <nav aria-label="Notification filters" className="flex flex-wrap gap-2">
         {([{key:'all',label:'All'},{key:'unread',label:`Unread (${feed.unreadCount})`},{key:'action',label:`Action required (${feed.actionCount} projects)`}] as const).map((tab)=>
