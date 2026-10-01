@@ -35,7 +35,7 @@ export function MemberActions({
 }) {
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(fullName ?? '')
-  const [phone, setPhone] = useState(whatsappPhone ?? '')
+  const [phone, setPhone] = useState(whatsappPhone ?? '+91 ')
   const [confirming, setConfirming] = useState<'deactivate' | 'delete' | null>(null)
   const [password, setPassword] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -108,7 +108,7 @@ export function MemberActions({
             placeholder="+91 98765 43210"
             className="mt-1 block w-full rounded border bg-sunk px-2 py-1 text-xs text-ink outline-none focus:border-line-strong"
           />
-          Include country code. Clear to remove the number.
+          +91 is prefilled for India. Change the prefix for another country. Clear to remove the number.
         </label>
         <button
           type="submit"
@@ -122,7 +122,7 @@ export function MemberActions({
           onClick={() => {
             setEditing(false)
             setName(fullName ?? '')
-            setPhone(whatsappPhone ?? '')
+            setPhone(whatsappPhone ?? '+91 ')
           }}
           className="rounded border px-2 py-1 text-xs"
         >
@@ -170,7 +170,7 @@ export function MemberActions({
         type="button"
         onClick={() => {
           setName(fullName ?? '')
-          setPhone(whatsappPhone ?? '')
+          setPhone(whatsappPhone ?? '+91 ')
           setMessage(null)
           setEditing(true)
         }}

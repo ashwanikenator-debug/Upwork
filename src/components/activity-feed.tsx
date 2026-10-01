@@ -49,7 +49,10 @@ const DESCRIBE: Record<string, Describer> = {
   'team.manager_changed': ({ person, targetId, payload }) => ({ verb: `changed the manager for ${person(targetId) ?? 'a team lead'}`, note: `${person(payload.previousManager) ?? 'Not assigned'} → ${person(payload.managerId) ?? 'Not assigned'}` }),
   'team.project_assigned': ({ payload, person }) => ({ verb: `${payload.assignedTo ? 'assigned' : 'unassigned'} project ${String(payload.title || 'contract')}`, to: person(payload.assignedTo), note: `${payload.linkedChats ?? 0} linked chats updated` }),
   'inbox.project_auto_assigned': ({ payload, person }) => ({ verb: 'automatically assigned the project chat', to: person(payload.assignedTo) }),
-  'workload.member_updated': ({ person, targetId }) => ({ verb: `updated the reporting lead and weekly capacity for ${person(targetId) ?? 'a member'}` }),
+  'workload.member_updated': ({ person, targetId }) => ({ verb: `updated weekly capacity for ${person(targetId) ?? 'a member'}` }),
+  'project.activated': () => ({ verb: 'detected an active contract; team lead review is required' }),
+  'project.lead_selected': ({ payload, person }) => ({ verb: `sent a project to ${person(payload.leadId) ?? 'a team lead'} for execution review` }),
+  'project.plan_confirmed': ({ payload, person }) => ({ verb: `confirmed execution for ${person(payload.workerId) ?? 'a team member'}`, note: `${payload.weeklyHours} work hours/week · instructions recorded` }),
   'workload.project_updated': ({ payload, person }) => ({ verb: `updated a project workload plan for ${person(payload.userId) ?? 'a member'}`, note: payload.weeklyHours == null ? 'hours not estimated' : `${payload.weeklyHours} planned hours/week` }),
   'inbox.replied': ({ payload, person }) => ({
     verb: 'replied to',

@@ -8,7 +8,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 
 const hours = z.union([z.literal('').transform(() => null), z.coerce.number().min(0).max(168)])
 const settingSchema = z.object({
-  userId: z.string().uuid(), leadId: z.union([z.string().uuid(), z.literal('')]), capacity: hours,
+  userId: z.string().uuid(), capacity: z.coerce.number().min(0).max(50),
 })
 const planSchema = z.object({
   userId: z.string().uuid(), contractId: z.string().min(1).max(200), weeklyHours: hours,
@@ -19,23 +19,13 @@ const planSchema = z.object({
 export async function saveWorkloadSetting(input: unknown) {
   const actor = await requireCapability('team:manage')
   const parsed = settingSchema.safeParse(input)
-  if (!parsed.success) return { error: 'Choose a member, lead and a weekly capacity between 0 and 168 hours.' }
+  if (!parsed.success) return { error: 'Choose a member and a weekly capacity between 0 and 50 hours.' }
   const v = parsed.data
   const db = createAdminClient()
   const { data: member, error: memberError } = await db.from('app_users').select('id, role, is_active').eq('id', v.userId).maybeSingle()
   if (memberError || !member?.is_active) return { error: 'Choose an active member.' }
-  if (v.leadId) {
-    const { data: lead, error } = await db.from('app_users').select('role, is_active').eq('id', v.leadId).maybeSingle()
-    if (error || !lead?.is_active || lead.role !== 'team_lead' || v.leadId === v.userId || member.role === 'team_lead') {
-      return { error: 'Choose an active team lead for this member. Leads cannot report to themselves or another lead here.' }
-    }
-  }
-  const { error } = await db.from('team_workload_settings').upsert({
-    user_id: v.userId, lead_id: v.leadId || null, weekly_capacity: v.capacity,
-    updated_by: actor.id, updated_at: new Date().toISOString(),
-  })
+  const { error } = await db.rpc('save_execution_capacity', { p_user: v.userId, p_capacity: v.capacity, p_actor: actor.id })
   if (error) return { error: error.message }
-  await logActivity({ actorId: actor.id, action: 'workload.member_updated', targetType: 'user', targetId: v.userId, payload: { leadId: v.leadId || null, capacity: v.capacity } })
   revalidatePath('/workload')
   return { ok: true }
 }

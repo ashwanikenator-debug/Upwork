@@ -17,6 +17,7 @@ import type { AppRole, AppUser } from '@/lib/database.types'
  */
 
 export type Capability =
+  | 'execution:read'
   /** See every conversation in the agency. */
   | 'inbox:read_all'
   /** See conversations nobody has claimed yet, as well as your own. */
@@ -42,6 +43,7 @@ export type Capability =
 
 const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
   owner: [
+    'execution:read',
     'inbox:read_all',
     'inbox:read_unassigned',
     'inbox:send',
@@ -56,6 +58,7 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
 
   // Everything an owner can do except changing roles.
   manager: [
+    'execution:read',
     'inbox:read_all',
     'inbox:read_unassigned',
     'inbox:send',
@@ -67,14 +70,14 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
     'performance:edit',
   ],
 
-  // Strictly their own conversations, and nothing else in the product. Note
+  // Scoped conversations plus their team's execution plans. Note
   // they hold NEITHER read capability: an unassigned conversation is invisible
   // to them until someone with a wider scope routes it.
-  team_lead: ['inbox:send', 'inbox:draft', 'inbox:assign_team'],
+  team_lead: ['inbox:send', 'inbox:draft', 'inbox:assign_team', 'execution:read'],
 
   // Thread-scoped by design. A team member can read only the conversations
   // routed to them and every reply must go through an eligible approver.
-  team_member: ['inbox:draft'],
+  team_member: ['inbox:draft', 'execution:read'],
 
   // Their own conversations plus anything unclaimed, so nothing sits unseen.
   bidder: ['inbox:read_unassigned', 'inbox:send', 'inbox:draft'],
@@ -121,7 +124,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
 export const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
   owner: 'Full access, and the only role that can change roles.',
   manager: 'All conversations and the roster. Cannot change roles.',
-  team_lead: 'Assigned conversations, replies, approvals, and routing work to team members.',
+  team_lead: 'Assigned conversations, replies, approvals, and execution plans for their reporting team.',
   team_member:
     'Only individually assigned client threads. Can draft replies; a team lead, manager, or owner must approve and send.',
   bidder: 'Their conversations plus any that nobody has claimed yet.',

@@ -134,6 +134,8 @@ verify_rest() {
 }
 
 REST_CHECKS=(
+  portal_notifications
+  project_execution
   v_project_profiles
   project_assignments
   member_contacts

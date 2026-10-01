@@ -1,10 +1,10 @@
-/** Store international numbers only; never guess the member's country. */
+/** India is the portal's explicit default; international prefixes are preserved. */
 export function normalizeWhatsAppPhone(value: string): string | null {
   const compact = value.trim().replace(/[\s().-]/g, '')
-  if (!compact) return null
-  const phone = compact.startsWith('00') ? `+${compact.slice(2)}` : compact
-  if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) {
-    throw new Error('Enter a WhatsApp number with country code, e.g. +91 98765 43210. Leave blank if unavailable.')
+  if (!compact || compact === '+91') return null
+  const phone = compact.startsWith('00') ? `+${compact.slice(2)}` : /^[0-9]{10}$/.test(compact) ? `+91${compact}` : compact
+  if (!/^\+[1-9][0-9]{7,14}$/.test(phone) || (phone.startsWith('+91') && phone.length !== 13)) {
+    throw new Error('Enter a 10-digit Indian mobile number, or a full international number with country code. Leave blank if unavailable.')
   }
   return phone
 }

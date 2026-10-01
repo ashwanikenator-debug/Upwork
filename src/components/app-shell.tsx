@@ -7,6 +7,7 @@ import { can, ROLE_LABELS, type Capability } from '@/lib/permissions'
 import { CommandPalette } from '@/components/command-palette'
 import { MobileTabs, type MobileTab } from '@/components/mobile-tabs'
 import { buttonClass } from '@/components/ui'
+import { NotificationLink } from '@/components/notification-link'
 
 /**
  * A left rail rather than a top bar.
@@ -33,7 +34,7 @@ const WORK: NavItem[] = [
 
 const MANAGE: NavItem[] = [
   { href: '/projects', label: 'Projects', capability: 'team:manage' },
-  { href: '/workload', label: 'Team workload', capability: 'team:manage' },
+  { href: '/workload', label: 'Team execution', capability: 'execution:read' },
   { href: '/board', label: 'Board', capability: 'inbox:assign' },
   { href: '/reviews', label: 'Reviews', capability: 'inbox:assign' },
   { href: '/profiles', label: 'Profiles', capability: 'team:manage' },
@@ -103,6 +104,7 @@ export function AppShell({
         </div>
 
         <nav className="flex-1 overflow-y-auto px-2 py-2">
+          <NotificationLink />
           <NavGroup label="Work" items={WORK} user={user} />
           <NavGroup label="Manage" items={MANAGE} user={user} />
           {user.role === 'team_lead' && <NavGroup label="Account" items={[{ href: '/team', label: 'My contact number' }]} user={user} />}
@@ -124,6 +126,7 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0 flex-1">
+        {!workspace && <div className="flex items-center justify-between border-b md:hidden"><NotificationLink />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</div>}
         {workspace ? (
           <main
             style={{ height: 'calc(100dvh - 3.25rem - env(safe-area-inset-bottom))' }}

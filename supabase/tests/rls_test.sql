@@ -744,4 +744,61 @@ select pg_temp.check('service role reads no rows from v_upwork_health',
 reset role;
 
 \echo ''
+-- Execution supervision, reactivation and private portal alerts.
+set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+select public.save_execution_capacity('55555555-5555-5555-5555-555555555555',50,'11111111-1111-1111-1111-111111111111');
+insert into public.up_contracts(contract_id,org_uid,title,status,weekly_hours_limit) values ('exec_a','org1','Execution A','ACTIVE',50),('exec_b','org1','Execution B','ACTIVE',50);
+insert into public.up_rooms(room_id,org_uid,contract_id) values ('exec_chat','org1','exec_a');
+select public.set_execution_lead('exec_a','44444444-4444-4444-4444-444444444444','11111111-1111-1111-1111-111111111111');
+select public.set_execution_lead('exec_b','44444444-4444-4444-4444-444444444444','11111111-1111-1111-1111-111111111111');
+select public.confirm_project_execution('exec_a','55555555-5555-5555-5555-555555555555',10,'Prepare the weekly report',1,'44444444-4444-4444-4444-444444444444');
+select pg_temp.check('confirmed workload uses ten hours, not fifty billing hours',public.execution_confirmed_hours('55555555-5555-5555-5555-555555555555'),10::numeric);
+select pg_temp.check('TL confirmation assigns linked chat',(select assigned_to::text from public.assignments where target_id='exec_chat'),'55555555-5555-5555-5555-555555555555');
+select pg_temp.check('manager responsibility remains after TL execution assignment',(select manager_id::text from public.project_assignments where contract_id='exec_a'),'33333333-3333-3333-3333-333333333333');
+do $$ begin
+  perform public.confirm_project_execution('exec_b','55555555-5555-5555-5555-555555555555',41,'More work',1,'44444444-4444-4444-4444-444444444444');
+  raise exception 'FAIL allowed over fifty work hours';
+exception when sqlstate 'P0001' then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'PASS cannot confirm over capacity'; end $$;
+select pg_temp.check('capacity failure leaves second project unassigned',(select count(*) from public.project_assignments where contract_id='exec_b'),0::bigint);
+do $$ begin
+  perform public.save_execution_capacity('55555555-5555-5555-5555-555555555555',5,'11111111-1111-1111-1111-111111111111');
+  raise exception 'FAIL capacity below confirmed work';
+exception when sqlstate 'P0001' then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'PASS capacity cannot fall below confirmed work'; end $$;
+do $$ begin
+  perform public.confirm_project_execution('exec_b','55555555-5555-5555-5555-555555555555',10,'Spoof TL',1,'33333333-3333-3333-3333-333333333333');
+  raise exception 'FAIL manager bypassed TL confirmation';
+exception when insufficient_privilege then raise notice 'PASS confirmation requires a team lead'; end $$;
+update public.up_contracts set status='PAUSED' where contract_id='exec_a';
+select pg_temp.check('paused work consumes no active hours',public.execution_confirmed_hours('55555555-5555-5555-5555-555555555555'),0::numeric);
+update public.up_contracts set status='ACTIVE' where contract_id='exec_a';
+select pg_temp.check('reactivation invalidates old confirmed hours',public.execution_confirmed_hours('55555555-5555-5555-5555-555555555555'),0::numeric);
+select pg_temp.check('reactivation alerts owner manager TL and member',(select count(*) from public.portal_notifications where contract_id='exec_a' and activation_version=2 and kind='activated'),4::bigint);
+update public.up_contracts set status='ACTIVE' where contract_id='exec_a';
+select pg_temp.check('repeated sync does not duplicate activation alerts',(select count(*) from public.portal_notifications where contract_id='exec_a' and activation_version=2 and kind='activated'),4::bigint);
+do $$ begin
+  perform public.confirm_project_execution('exec_a','55555555-5555-5555-5555-555555555555',10,'Stale page',1,'44444444-4444-4444-4444-444444444444');
+  raise exception 'FAIL stale activation version accepted';
+exception when sqlstate 'P0001' then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'PASS stale activation review rejected'; end $$;
+select public.confirm_project_execution('exec_a','55555555-5555-5555-5555-555555555555',10,'Reviewed again',2,'44444444-4444-4444-4444-444444444444');
+delete from public.up_contracts where contract_id='exec_a';
+insert into public.up_contracts(contract_id,org_uid,title,status) values('exec_a','org1','Refreshed contract','ACTIVE');
+select pg_temp.check('cache expiry and refresh do not fake a reactivation',(select activation_version from public.project_execution where contract_id='exec_a'),2);
+set role authenticated;
+set request.jwt.claim.sub='44444444-4444-4444-4444-444444444444';
+select pg_temp.check('TL can see team execution projects',(select count(*) from jsonb_array_elements(public.execution_dashboard()->'projects') p where p->>'id' in ('exec_a','exec_b')),2::bigint);
+set request.jwt.claim.sub='55555555-5555-5555-5555-555555555555';
+select pg_temp.check('member cannot see unassigned execution project',(select count(*) from jsonb_array_elements(public.execution_dashboard()->'projects') p where p->>'id'='exec_b'),0::bigint);
+select pg_temp.check('member sees only their own alerts',(select count(*) from public.portal_notifications where user_id<>auth.uid()),0::bigint);
+do $$ begin
+  perform public.confirm_project_execution('exec_a',auth.uid(),10,'Forged actor',2,'44444444-4444-4444-4444-444444444444');
+  raise exception 'FAIL browser forged TL confirmation';
+exception when insufficient_privilege then raise notice 'PASS browser cannot forge execution actor'; end $$;
+select public.mark_portal_notification_read((select id from public.portal_notifications where contract_id='exec_a' and kind='activated' limit 1));
+select pg_temp.check('own notification can be marked read',(select count(*) from public.portal_notifications where read_at is not null),1::bigint);
+reset role;
+set request.jwt.claim.sub='';
+set role anon;
+select pg_temp.check('anonymous execution dashboard is empty',jsonb_array_length(public.execution_dashboard()->'projects'),0);
+select pg_temp.check('anonymous notification table is empty',(select count(*) from public.portal_notifications),0::bigint);
+reset role;
 \echo 'All checks passed.'

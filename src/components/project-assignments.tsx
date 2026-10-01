@@ -48,6 +48,7 @@ function ProjectRow({ project: p, members, explicit, profiles, reporting, viewer
     <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{p.title || p.contract_id}</h2><Badge tone={p.status === 'ACTIVE' ? 'ok' : 'warn'}>{p.status === 'ACTIVE' ? 'Active' : 'Paused'}</Badge></div>
     <p className="mt-1 text-sm text-soft">{p.client_name || 'Client name unavailable'} · {p.contract_type || 'Contract'}{p.weekly_hours_limit != null ? ` · ${p.weekly_hours_limit} h/week limit` : ''}</p>
     <p className="mt-1 text-xs text-faint">Contract ID: {p.contract_id}</p>
+    <Link href={`/workload?project=${encodeURIComponent(p.contract_id)}#projects`} className="mt-2 inline-block text-xs underline">Execution plan · TL confirmation</Link>
     <p className="mt-1 text-xs text-soft">Profile: {p.profileIds.map((id) => profiles.find((profile) => profile.id === id)?.label).filter(Boolean).join(', ') || 'Not linked yet — no unique profile match'}</p>
     <p className="mt-2 text-xs text-soft">Currently: {p.memberIds.map((id) => members.find((m) => m.id === id)?.full_name || 'Inactive member').join(', ') || 'Unassigned'} · {explicit ? 'Project + chat ownership' : 'Based on existing chat assignments'}</p>
     {p.managerId && <p className="mt-2 text-sm font-medium">Responsible manager: {manager?.full_name || 'Manager unavailable'} · Work / chat assignee: {p.memberIds.map((id) => members.find((m) => m.id === id)?.full_name || 'Member unavailable').join(', ')}</p>}

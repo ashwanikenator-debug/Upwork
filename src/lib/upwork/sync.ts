@@ -299,10 +299,11 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
         }
 
         if (detailedContracts.length > 0) {
-          await supabase.from('up_contracts').upsert(
+          const { error: contractSaveError } = await supabase.from('up_contracts').upsert(
             detailedContracts.map(toContractRow),
             { onConflict: 'contract_id' },
           )
+          if (contractSaveError) throw new Error(`Contract sync could not be saved: ${contractSaveError.message}`)
           result.contracts += detailedContracts.length
         }
 

@@ -461,6 +461,7 @@ export type Database = {
     Tables: {
       member_contacts: Table<{ user_id: string; whatsapp_phone: string | null; updated_by: string | null; updated_at: string }>
       team_workload_settings: Table<import('./workload').WorkloadSetting>
+      portal_notifications: Table<import('./execution').PortalNotification>
       project_assignments: Table<{ contract_id: string; assigned_to: string; assigned_by: string | null; updated_at: string; manager_id: string | null }>
       project_workload_plans: Table<import('./workload').WorkloadPlan>
       app_users: Table<AppUser>
@@ -608,6 +609,11 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      execution_dashboard: { Args: Record<string, never>; Returns: import('./execution').ExecutionDashboard }
+      mark_portal_notification_read: { Args: { p_id: string }; Returns: undefined }
+      save_execution_capacity: { Args: { p_user: string; p_capacity: number; p_actor: string }; Returns: undefined }
+      set_execution_lead: { Args: { p_contract: string; p_lead: string; p_actor: string }; Returns: undefined }
+      confirm_project_execution: { Args: { p_contract: string; p_worker: string; p_hours: number; p_instructions: string; p_version: number; p_actor: string }; Returns: undefined }
       delegate_project: { Args: { p_contract_id: string; p_member_id: string; p_actor_id: string }; Returns: number }
       set_member_lead: { Args: { p_user_id: string; p_lead_id: string; p_actor_id: string }; Returns: undefined }
       set_team_lead_manager: { Args: { p_user_id: string; p_manager_id: string; p_actor_id: string }; Returns: undefined }

@@ -7,7 +7,7 @@ import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
 import { MAX_INVITE_ROWS, pendingInviteRows, runInviteRows, validateInviteRows, type InviteRow } from '@/lib/member-invites'
 import { buttonClass, inputClass } from './ui'
 
-const newRow = (id: string): InviteRow => ({ id, email: '', fullName: '', whatsappPhone: '', role: 'team_member' })
+const newRow = (id: string): InviteRow => ({ id, email: '', fullName: '', whatsappPhone: '+91 ', role: 'team_member' })
 
 export function InviteMember({ canCreateOwner, leads, managers }: { canCreateOwner: boolean; leads: { id: string; name: string }[]; managers: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false)
@@ -61,7 +61,7 @@ export function InviteMember({ canCreateOwner, leads, managers }: { canCreateOwn
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-semibold">Add members</h2>
       <button type="button" disabled={pending} onClick={() => {
-        if (rows.some((r) => r.result || r.fullName || r.email || r.whatsappPhone)) setConfirmClose(true)
+        if (rows.some((r) => r.result || r.fullName || r.email || (r.whatsappPhone?.trim() && r.whatsappPhone.trim() !== '+91'))) setConfirmClose(true)
         else close()
       }} className={buttonClass('quiet', 'sm')}>Close</button>
     </div>
@@ -125,7 +125,7 @@ export function InviteMember({ canCreateOwner, leads, managers }: { canCreateOwn
         <button type="submit" disabled={pending || !remaining.length || confirmClose} className={buttonClass('primary')}>{pending ? 'Creating members…' : `Create ${remaining.length} member${remaining.length === 1 ? '' : 's'}`}</button>
         <p role="status" aria-live="polite" className="text-xs text-soft">{created} created · {remaining.length} remaining</p>
       </div>
-      <p className="text-xs text-faint">WhatsApp numbers need a country code. Successful rows are skipped on retry. Keep this page open until creation finishes and you have copied the login details.</p>
+      <p className="text-xs text-faint">+91 is prefilled: enter the 10-digit mobile number. Change the prefix for another country. No number is saved if only +91 remains. Successful rows are skipped on retry. Keep this page open until creation finishes and you have copied the login details.</p>
     </form>
   </section>
 }
