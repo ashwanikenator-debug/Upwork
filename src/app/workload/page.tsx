@@ -6,7 +6,7 @@ import { WorkloadSettingEditor } from '@/components/workload-editors'
 import { Badge, Notice, PageHead, buttonClass } from '@/components/ui'
 import { requireUser, can } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { leadProjects, memberExecution, type ExecutionDashboard } from '@/lib/execution'
+import { leadProjects, memberExecution, projectExecution, type ExecutionDashboard } from '@/lib/execution'
 import { formatDateTime } from '@/lib/format'
 
 export default async function WorkloadPage({ searchParams }: { searchParams: Promise<{ lead?: string; member?: string; project?: string; status?: string; review?: string }> }) {
@@ -46,11 +46,14 @@ export default async function WorkloadPage({ searchParams }: { searchParams: Pro
     {user.role !== 'team_member' && leads.length > 0 && <section className="my-5"><h2 className="mb-3 font-semibold">Team leads · execution oversight</h2>
       <div className="grid gap-3 sm:grid-cols-2">{leads.map((lead) => {
         const team = leadProjects(lead.id,members,projects)
+        const summary = projectExecution(team)
         return <Link key={lead.id} href={`/workload?lead=${lead.id}#projects`} className={`rounded border bg-surface p-4 ${filters.lead === lead.id ? 'border-action' : ''}`}>
           <p className="font-semibold">{lead.name}</p>
-          <p className="mt-1 text-sm">{team.filter((p) => p.status === 'ACTIVE').length} active projects · {workers.filter((m) => m.leadId === lead.id).length} team members</p>
-          <p className="mt-1 text-xs text-soft">{team.filter((p) => p.status === 'ACTIVE' && (!p.confirmed || !p.syncedAt)).length} pending reviews · {team.filter((p) => p.status === 'PAUSED').length} paused</p>
-          <p className="mt-2 text-xs text-faint">View all team projects. Hours belong to working members, not the TL.</p>
+          <p className="mt-1 text-sm">{summary.active.length} active projects · {workers.filter((m) => m.leadId === lead.id).length} team members</p>
+          <p className="mt-3 text-xs text-soft">Assigned team hours · confirmed active work</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{summary.hours} <span className="text-sm font-normal text-soft">h/week</span></p>
+          <p className={`mt-1 text-xs ${summary.pending ? 'text-warn' : 'text-soft'}`}>{summary.pending ? `Planning pending · ${summary.pending} active projects not included in hours` : 'All active project hours confirmed'} · {summary.paused.length} paused</p>
+          <p className="mt-2 text-xs text-soft">View team projects and hours. Team total, not the TL’s personal hours or client billing limits. Paused work excluded.</p>
         </Link>
       })}</div>
     </section>}
