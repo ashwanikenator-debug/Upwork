@@ -25,3 +25,23 @@ export function leadProjects(leadId: string, members: ExecutionMember[], project
   const team = new Set(members.filter((m) => m.role === 'team_member' && m.leadId === leadId).map((m) => m.id))
   return projects.filter((p) => p.leadId === leadId || (p.workerId != null && team.has(p.workerId)))
 }
+
+export type ExecutionAssignment = { contract_id: string; manager_id: string | null }
+
+export function managerTeam(managerId: string, members: ExecutionMember[]) {
+  const leads = members.filter((m) => m.role === 'team_lead' && m.managerId === managerId)
+  const leadIds = new Set(leads.map((m) => m.id))
+  const workers = members.filter((m) => m.role === 'team_member' && m.leadId != null && leadIds.has(m.leadId))
+  return { leads, workers }
+}
+
+export function managerProjects(managerId: string, members: ExecutionMember[], projects: ExecutionProject[], assignments: ExecutionAssignment[]) {
+  const { leads, workers } = managerTeam(managerId, members)
+  const leadIds = new Set(leads.map((m) => m.id))
+  const workerIds = new Set(workers.map((m) => m.id))
+  const managed = new Set(assignments.filter((a) => a.manager_id === managerId).map((a) => a.contract_id))
+  // Filter the project list once: retained ownership and reporting can overlap.
+  return projects.filter((p) => managed.has(p.id) || p.workerId === managerId
+    || (p.leadId != null && leadIds.has(p.leadId))
+    || (p.workerId != null && (workerIds.has(p.workerId) || leadIds.has(p.workerId))))
+}
