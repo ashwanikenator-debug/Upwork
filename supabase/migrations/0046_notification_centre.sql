@@ -63,9 +63,11 @@ begin
   loop
     insert into public.portal_notifications(user_id,contract_id,activation_version,kind,event_key,actor_id,title,body,href,action_required)
       values(recipient.id,p_contract,case when p_kind='activated' then version else null end,
-        case when p_kind='project_assigned' and recipient.id=p_previous and p_previous is distinct from worker then 'project_removed' else p_kind end,
+        case when p_kind='project_assigned' and recipient.id=p_previous and p_previous is distinct from worker
+          and recipient.id is distinct from manager and recipient.id is distinct from lead then 'project_removed' else p_kind end,
         p_event,p_actor,
-        case when p_kind='project_assigned' and recipient.id=p_previous and p_previous is distinct from worker then 'Project reassigned from you'
+        case when p_kind='project_assigned' and recipient.id=p_previous and p_previous is distinct from worker
+          and recipient.id is distinct from manager and recipient.id is distinct from lead then 'Project reassigned from you'
           when p_kind='project_assigned' and recipient.id=worker then 'Your project has been assigned' else heading end,
         detail,'/workload?project='||p_contract||'#projects',
         coalesce(p_kind in ('activated','project_assigned','project_review') and

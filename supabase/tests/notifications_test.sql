@@ -31,6 +31,8 @@ select public.delegate_project('notify_project','90000000-0000-0000-0000-0000000
 set constraints all immediate;
 select pg_temp.check('delegation observes final manager and sends one event per recipient',
  (select count(*) from public.portal_notifications where event_key='activity:'||(select max(id) from public.activity_log where target_id='notify_project' and action='team.project_assigned')),5::bigint);
+select pg_temp.check('delegating manager is not told they lost project responsibility',
+ (select count(*) from public.portal_notifications where contract_id='notify_project' and user_id='33333333-3333-3333-3333-333333333333' and kind='project_removed'),0::bigint);
 select pg_temp.check('project alerts never fan out to unrelated manager',
  (select count(*) from public.portal_notifications where contract_id='notify_project' and user_id='90000000-0000-0000-0000-000000000002'),0::bigint);
 select pg_temp.check('inactive owner never gets alerts',
