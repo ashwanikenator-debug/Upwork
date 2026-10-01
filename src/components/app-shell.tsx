@@ -8,6 +8,7 @@ import { CommandPalette } from '@/components/command-palette'
 import { MobileTabs, type MobileTab } from '@/components/mobile-tabs'
 import { buttonClass } from '@/components/ui'
 import { NotificationLink } from '@/components/notification-link'
+import { NotificationProvider } from '@/components/notification-provider'
 
 /**
  * A left rail rather than a top bar.
@@ -90,7 +91,7 @@ export function AppShell({
   breachedCount?: number
 }) {
   return (
-    <div className="flex min-h-screen">
+    <NotificationProvider key={user.id} userId={user.id}><div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-[216px] shrink-0 flex-col border-r border-line bg-surface md:flex">
         <div className="px-5 py-4">
           <Link href="/" className="block">
@@ -126,10 +127,10 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0 flex-1">
-        {!workspace && <div className="flex items-center justify-between border-b md:hidden"><NotificationLink />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</div>}
+        <div className="flex h-10 items-center justify-between border-b md:hidden"><NotificationLink />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</div>
         {workspace ? (
           <main
-            style={{ height: 'calc(100dvh - 3.25rem - env(safe-area-inset-bottom))' }}
+            style={{ height: 'calc(100dvh - 5.75rem - env(safe-area-inset-bottom))' }}
             className="min-h-0 overflow-hidden md:!h-screen"
           >
             {children}
@@ -145,7 +146,7 @@ export function AppShell({
       </div>
 
       <MobileTabs tabs={mobileTabs(user)} breached={breachedCount ?? 0} />
-    </div>
+    </div></NotificationProvider>
   )
 }
 

@@ -12,12 +12,13 @@ import { buttonClass, inputClass } from './ui'
 const defaultFilters: DirectoryFilters = {query:'',role:'',status:'active',reporting:''}
 const columns='xl:grid-cols-[minmax(180px,1.5fr)_112px_minmax(130px,1fr)_140px_110px_80px]'
 
-export function TeamDirectory({ members, viewerId, canManageRoles, reportingAvailable, accessAvailable }: {
+export function TeamDirectory({ members, viewerId, initialMemberId, canManageRoles, reportingAvailable, accessAvailable }: {
+  initialMemberId?: string
   members: DirectoryMember[]; viewerId: string; canManageRoles: boolean; reportingAvailable: boolean; accessAvailable: boolean
 }) {
   const [filters,setFilters]=useState(defaultFilters)
   const [limit,setLimit]=useState(20)
-  const [selected,setSelected]=useState<string | null>(null)
+  const [selected,setSelected]=useState<string | null>(initialMemberId ?? null)
   const [dirty,setDirty]=useState(false)
   const [detailsProtected,setDetailsProtected]=useState(false)
   const [securityProtected,setSecurityProtected]=useState(false)

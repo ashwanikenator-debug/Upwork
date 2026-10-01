@@ -609,6 +609,8 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      portal_notification_feed: { Args: { p_filter?: string; p_page?: number; p_limit?: number }; Returns: import('./notifications').NotificationFeed }
+      mark_all_portal_notifications_read: { Args: { p_through: number }; Returns: undefined }
       execution_dashboard: { Args: Record<string, never>; Returns: import('./execution').ExecutionDashboard }
       mark_portal_notification_read: { Args: { p_id: string }; Returns: undefined }
       save_execution_capacity: { Args: { p_user: string; p_capacity: number; p_actor: string }; Returns: undefined }

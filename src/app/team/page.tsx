@@ -20,7 +20,8 @@ async function allRows<T>(query: (from:number,to:number)=>PromiseLike<{data:T[]|
   }
 }
 
-export default async function TeamPage() {
+export default async function TeamPage({searchParams}:{searchParams:Promise<{member?:string}>}) {
+  const {member:initialMemberId}=await searchParams
   const user=await requireUser()
   if(!can(user,'team:manage') && user.role!=='team_lead')redirect('/?error=forbidden')
   const db=await createClient()
@@ -55,7 +56,7 @@ export default async function TeamPage() {
       <Link href="/workload" className={`${buttonClass()} !rounded-lg`}>View team workload →</Link>
       <InviteMember canCreateOwner={can(user,'roles:manage')} leads={leads} managers={managers} />
     </div>
-    <TeamDirectory members={members} viewerId={user.id} canManageRoles={can(user,'roles:manage')} reportingAvailable={!reporting.error} accessAvailable={!grants.error && !profiles.error && !assignments.error} />
+    <TeamDirectory key={initialMemberId ?? 'directory'} members={members} viewerId={user.id} initialMemberId={initialMemberId} canManageRoles={can(user,'roles:manage')} reportingAvailable={!reporting.error} accessAvailable={!grants.error && !profiles.error && !assignments.error} />
     {!reporting.error && <details className="mt-5 rounded-xl border bg-surface p-4">
       <summary className="cursor-pointer text-sm font-semibold">View reporting hierarchy <span className="ml-2 font-normal text-soft">Manager → Team lead → Member</span></summary>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">{managers.map((manager)=><div key={manager.id} className="rounded-xl bg-sunk/50 p-4">

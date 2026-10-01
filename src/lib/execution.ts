@@ -3,7 +3,7 @@ import type { AppRole } from './database.types'
 export type ExecutionMember = { id: string; name: string | null; role: AppRole; leadId: string | null; managerId: string | null; capacity: number; unresolved: number }
 export type ExecutionProject = { id: string; title: string | null; client: string | null; status: string; billingLimit: number | null; contractType: string | null; workerId: string | null; leadId: string | null; version: number; hours: number | null; instructions: string; confirmed: boolean | null; confirmedAt: string | null; syncedAt: string | null }
 export type ExecutionDashboard = { members: ExecutionMember[]; projects: ExecutionProject[] }
-export type PortalNotification = { id: string; user_id: string; contract_id: string; activation_version: number; kind: 'activated' | 'review_required' | 'plan_confirmed'; created_at: string; read_at: string | null }
+export type { PortalNotification } from './notifications'
 
 export function memberExecution(member: ExecutionMember, projects: ExecutionProject[]) {
   const own = projects.filter((p) => p.workerId === member.id)
