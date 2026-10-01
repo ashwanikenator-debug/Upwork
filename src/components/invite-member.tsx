@@ -9,7 +9,7 @@ import { buttonClass, inputClass } from './ui'
 
 const newRow = (id: string): InviteRow => ({ id, email: '', fullName: '', whatsappPhone: '', role: 'team_member' })
 
-export function InviteMember({ canCreateOwner }: { canCreateOwner: boolean }) {
+export function InviteMember({ canCreateOwner, leads, managers }: { canCreateOwner: boolean; leads: { id: string; name: string }[]; managers: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<InviteRow[]>([newRow('first')])
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -39,6 +39,10 @@ export function InviteMember({ canCreateOwner }: { canCreateOwner: boolean }) {
     event.preventDefault()
     if (submitting.current || confirmClose || !remaining.length) return
     const validation = validateInviteRows(rows, canCreateOwner)
+    for (const row of remaining) {
+      if (row.role === 'team_member' && !leads.some((lead) => lead.id === row.leadId)) validation[row.id] = 'Choose an active team lead for this member.'
+      if (row.role === 'team_lead' && !managers.some((manager) => manager.id === row.managerId)) validation[row.id] = 'Choose an active manager for this team lead.'
+    }
     setErrors(validation)
     if (Object.keys(validation).length) return
     submitting.current = true
@@ -82,9 +86,20 @@ export function InviteMember({ canCreateOwner }: { canCreateOwner: boolean }) {
             <label className="min-w-0 text-xs text-soft">Full name<input required maxLength={120} value={row.fullName} onChange={(e) => edit(row.id, { fullName: e.target.value })} className={inputClass('mt-1 min-w-0')} /></label>
             <label className="min-w-0 text-xs text-soft">Email<input required type="email" value={row.email} onChange={(e) => edit(row.id, { email: e.target.value })} className={inputClass('mt-1 min-w-0')} /></label>
             <label className="min-w-0 text-xs text-soft">WhatsApp (optional)<input type="tel" maxLength={80} value={row.whatsappPhone} onChange={(e) => edit(row.id, { whatsappPhone: e.target.value })} placeholder="+91 98765 43210" className={inputClass('mt-1 min-w-0')} /></label>
-            <label className="min-w-0 text-xs text-soft">Role<select value={row.role} onChange={(e) => edit(row.id, { role: e.target.value as AppRole })} className={inputClass('mt-1 min-w-0')}>{roles.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}</select></label>
+            <label className="min-w-0 text-xs text-soft">Role<select value={row.role} onChange={(e) => edit(row.id, { role: e.target.value as AppRole, leadId: '', managerId: '' })} className={inputClass('mt-1 min-w-0')}>{roles.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}</select></label>
+            {row.role === 'team_member' && <label className="min-w-0 text-xs text-soft sm:col-span-2">Team lead (required)
+              <select required value={row.leadId ?? ''} onChange={(e) => edit(row.id, { leadId: e.target.value })} className={inputClass('mt-1')}>
+                <option value="">Who is this member’s team lead?</option>{leads.map((lead) => <option key={lead.id} value={lead.id}>{lead.name}</option>)}
+              </select>{leads.length === 0 && <span className="mt-1 block text-warn">Create a team lead first, then add their members.</span>}
+            </label>}
+            {row.role === 'team_lead' && <label className="min-w-0 text-xs text-soft sm:col-span-2">Manager (required)
+              <select required value={row.managerId ?? ''} onChange={(e) => edit(row.id, { managerId: e.target.value })} className={inputClass('mt-1')}>
+                <option value="">Who is this team lead’s manager?</option>{managers.map((manager) => <option key={manager.id} value={manager.id}>{manager.name}</option>)}
+              </select>{managers.length === 0 && <span className="mt-1 block text-warn">Create a manager first, then add their team leads.</span>}
+            </label>}
           </fieldset>
           <p className="mt-2 text-xs text-soft">{ROLE_DESCRIPTIONS[row.role]}</p>
+          {(row.role === 'team_member' || row.role === 'team_lead') && <p className="mt-1 text-xs text-soft">Reports to: {(row.role === 'team_member' ? leads.find((l) => l.id === row.leadId)?.name : managers.find((m) => m.id === row.managerId)?.name) || 'Select above'} · reporting only; project and chat access are assigned separately.</p>}
           {(errors[row.id] || (row.result && row.result.kind !== 'created' && row.result.error)) && <p role="alert" className="mt-2 text-sm text-stop">{errors[row.id] || (row.result?.kind !== 'created' && row.result?.error)}</p>}
           {row.result?.kind === 'created' && <div className="mt-3 rounded bg-ok/10 p-3">
             {row.result.notice && <p role="alert" className="mb-2 text-sm text-stop">{row.result.notice}</p>}

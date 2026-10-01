@@ -44,6 +44,9 @@ type Describer = (ctx: {
  * <conversation> to X" put the same two names in opposite places.
  */
 const DESCRIBE: Record<string, Describer> = {
+  'team.project_delegated': ({ person, payload }) => ({ verb: 'delegated project work and chats', to: person(payload.assignedTo), note: `Responsible manager: ${person(payload.managerId) ?? 'Manager'}; previous work assignee: ${person(payload.previousAssignee) ?? 'Unassigned'}` }),
+  'team.lead_changed': ({ person, targetId, payload }) => ({ verb: `changed the team lead for ${person(targetId) ?? 'a member'}`, note: `${person(payload.previousLead) ?? 'Not assigned'} → ${person(payload.leadId) ?? 'Not assigned'}` }),
+  'team.manager_changed': ({ person, targetId, payload }) => ({ verb: `changed the manager for ${person(targetId) ?? 'a team lead'}`, note: `${person(payload.previousManager) ?? 'Not assigned'} → ${person(payload.managerId) ?? 'Not assigned'}` }),
   'team.project_assigned': ({ payload, person }) => ({ verb: `${payload.assignedTo ? 'assigned' : 'unassigned'} project ${String(payload.title || 'contract')}`, to: person(payload.assignedTo), note: `${payload.linkedChats ?? 0} linked chats updated` }),
   'inbox.project_auto_assigned': ({ payload, person }) => ({ verb: 'automatically assigned the project chat', to: person(payload.assignedTo) }),
   'workload.member_updated': ({ person, targetId }) => ({ verb: `updated the reporting lead and weekly capacity for ${person(targetId) ?? 'a member'}` }),

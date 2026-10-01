@@ -2,7 +2,24 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { inviteSchema, pendingInviteRows, runInviteRows, validateInviteRows, type InviteRow, type RowResult } from './member-invites.ts'
 
-const row = (id: string): InviteRow => ({ id, email: `${id}@example.com`, fullName: `Member ${id}`, role: 'team_member', whatsappPhone: '' })
+const row = (id: string): InviteRow => ({ id, email: `${id}@example.com`, fullName: `Member ${id}`, role: 'team_member', whatsappPhone: '', leadId: '44444444-4444-4444-8444-444444444444' })
+
+test('members require team leads; team leads require managers; unrelated roles need neither', () => {
+  assert.ok(validateInviteRows([{ ...row('a'), leadId: '' }], true).a)
+  assert.ok(validateInviteRows([{ ...row('a'), leadId: 'invalid' }], true).a)
+  assert.ok(validateInviteRows([{ ...row('a'), role: 'team_lead', leadId: '' }], true).a)
+  assert.deepEqual(validateInviteRows([{ ...row('a'), role: 'team_lead', leadId: '', managerId: '33333333-3333-4333-8333-333333333333' }], true), {})
+  assert.deepEqual(validateInviteRows([{ ...row('a'), role: 'manager', leadId: '' }], true), {})
+})
+
+test('batch passes the correct reporting parent per role without stale hidden selections', async () => {
+  const sent: unknown[] = []
+  await runInviteRows([row('a'), { ...row('b'), role: 'team_lead', managerId: '33333333-3333-4333-8333-333333333333' }], async (input) => {
+    sent.push([input.role, input.leadId, input.managerId])
+    return { ok: true, email: input.email, tempPassword: 'test-only' }
+  }, () => {}, () => {})
+  assert.deepEqual(sent, [['team_member', '44444444-4444-4444-8444-444444444444', ''], ['team_lead', '', '33333333-3333-4333-8333-333333333333']])
+})
 
 test('batch validates names, phones, owner permissions and case-insensitive duplicate emails', () => {
   assert.deepEqual(validateInviteRows([row('a'), row('b')], false), {})

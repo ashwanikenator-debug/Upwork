@@ -2,6 +2,7 @@ import type { AppRole } from './database.types'
 
 export type WorkloadMember = { id: string; full_name: string | null; role: AppRole; is_active: boolean }
 export type WorkloadSetting = {
+  manager_id?: string | null
   user_id: string; lead_id: string | null; weekly_capacity: number | null
   updated_by?: string | null; updated_at?: string
 }
@@ -20,6 +21,7 @@ export type WorkloadRoom = {
   contract_status: string | null
 }
 export type WorkloadProject = WorkloadContract & {
+  managerId?: string | null
   roomIds: string[]; memberIds: string[]
 }
 
@@ -27,12 +29,12 @@ export type WorkloadProject = WorkloadContract & {
 export function buildWorkloadProjects(
   contracts: WorkloadContract[], rooms: WorkloadRoom[],
   assignments: { target_id: string; assigned_to: string }[],
-  projectAssignments: { contract_id: string; assigned_to: string }[] = [],
+  projectAssignments: { contract_id: string; assigned_to: string; manager_id?: string | null }[] = [],
 ): { projects: WorkloadProject[]; unmatchedRooms: WorkloadRoom[] } {
   const working = (status: string | null) => ['ACTIVE', 'PAUSED'].includes(status?.toUpperCase() ?? '')
   const knownContracts = new Map(contracts.map((c) => [c.contract_id, c]))
   const byId = new Map(contracts.filter((c) => working(c.status)).map((c) => [c.contract_id, {
-    ...c, status: c.status!.toUpperCase(), roomIds: [] as string[], memberIds: [] as string[],
+    ...c, status: c.status!.toUpperCase(), roomIds: [] as string[], memberIds: [] as string[], managerId: null as string | null,
   }]))
   const owners = new Map(assignments.map((a) => [a.target_id, a.assigned_to]))
   const unmatchedRooms: WorkloadRoom[] = []
@@ -50,7 +52,7 @@ export function buildWorkloadProjects(
   }
   for (const assignment of projectAssignments) {
     const project = byId.get(assignment.contract_id)
-    if (project) project.memberIds = [assignment.assigned_to]
+    if (project) { project.memberIds = [assignment.assigned_to]; project.managerId = assignment.manager_id ?? null }
   }
   return { projects: [...byId.values()], unmatchedRooms }
 }

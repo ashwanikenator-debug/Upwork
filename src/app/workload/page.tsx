@@ -133,6 +133,7 @@ export default async function WorkloadPage({ searchParams }: {
           <Stat label="Replies waiting" value={`${waiting.length} / ${breached} overdue`} />
         </div>
         <p className="mt-3 text-xs text-faint">Active contract limits: {hours(s.contractLimit)} h/week{s.missingLimits > 0 ? ` · ${s.missingLimits} hourly limits unavailable` : ''}. {s.missingEstimates} active project estimates missing. {s.unknownThreads} assigned working chats have no matched contract.</p>
+        {member.role === 'manager' && <p className="mt-2 text-sm text-soft">Manager oversight: {projects.filter((p) => p.managerId === member.id && p.status === 'ACTIVE').length} active / {projects.filter((p) => p.managerId === member.id && p.status === 'PAUSED').length} paused projects · {projects.filter((p) => p.managerId === member.id && !p.memberIds.includes(member.id)).length} delegated to the team. Delegated work counts against the working member’s plan, not the manager’s personal hours.</p>}
         <details className="mt-3 border-t border-line pt-3">
           <summary className="cursor-pointer text-sm font-medium">Team and capacity settings</summary>
           <WorkloadSettingEditor member={member} setting={memberSetting} leads={leads} />

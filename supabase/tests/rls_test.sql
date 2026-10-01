@@ -459,10 +459,65 @@ set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 
 -- ---------------------------------------------------- private WhatsApp contacts
 -- Project ownership: immediate and future chats, reassignment, unassignment, permissions.
+-- Reporting hierarchy does not move individual ownership or capacity.
+insert into auth.users(id,email) values ('77777777-7777-7777-7777-777777777777','secondlead@example.com'),('88888888-8888-8888-8888-888888888888','newmember@example.com');
+update public.app_users set role='team_lead' where id='77777777-7777-7777-7777-777777777777';
+select public.set_team_lead_manager('44444444-4444-4444-4444-444444444444','33333333-3333-3333-3333-333333333333','11111111-1111-1111-1111-111111111111');
+select public.set_member_lead('55555555-5555-5555-5555-555555555555','77777777-7777-7777-7777-777777777777','33333333-3333-3333-3333-333333333333');
+select pg_temp.check('team transfer preserves capacity',(select weekly_capacity from public.team_workload_settings where user_id='55555555-5555-5555-5555-555555555555'),40::numeric);
+select pg_temp.check('team transfer preserves chat ownership',(select assigned_to::text from public.assignments where target_id='room_member'),'55555555-5555-5555-5555-555555555555');
+select pg_temp.check('team transfer preserves project plans',(select count(*) from public.project_workload_plans),1::bigint);
+select pg_temp.check('reporting audit identifies previous team lead',(select payload->>'previousLead' from public.activity_log where action='team.lead_changed' order by id desc limit 1),'44444444-4444-4444-4444-444444444444');
+select pg_temp.check('manager link persisted',(select manager_id::text from public.team_workload_settings where user_id='44444444-4444-4444-4444-444444444444'),'33333333-3333-3333-3333-333333333333');
+do $$ begin
+  perform public.provision_member('88888888-8888-8888-8888-888888888888','New member',null,'11111111-1111-1111-1111-111111111111','team_member','33333333-3333-3333-3333-333333333333',null);
+  raise exception 'FAIL manager accepted as team lead';
+exception when sqlstate 'P0001' then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  raise notice 'PASS invalid reporting parent rejected'; end $$;
+select pg_temp.check('invalid provisioning rolls back role and contact',(select role::text from public.app_users where id='88888888-8888-8888-8888-888888888888'),'bidder');
+select public.provision_member('88888888-8888-8888-8888-888888888888','New member',null,'11111111-1111-1111-1111-111111111111','team_member','44444444-4444-4444-4444-444444444444',null);
+select pg_temp.check('new member provisioning saves reporting lead',(select lead_id::text from public.team_workload_settings where user_id='88888888-8888-8888-8888-888888888888'),'44444444-4444-4444-4444-444444444444');
+set role authenticated;
+do $$ begin
+  perform public.set_member_lead('55555555-5555-5555-5555-555555555555','44444444-4444-4444-4444-444444444444','11111111-1111-1111-1111-111111111111');
+  raise exception 'FAIL direct browser reporting change allowed';
+exception when insufficient_privilege then raise notice 'PASS browser cannot forge reporting changes'; end $$;
+reset role;
+do $$ begin
+  perform public.set_team_lead_manager('44444444-4444-4444-4444-444444444444','33333333-3333-3333-3333-333333333333','44444444-4444-4444-4444-444444444444');
+  raise exception 'FAIL lead changed own manager';
+exception when insufficient_privilege then raise notice 'PASS lead cannot change own manager'; end $$;
+select public.set_member_lead('55555555-5555-5555-5555-555555555555','44444444-4444-4444-4444-444444444444','11111111-1111-1111-1111-111111111111');
+delete from auth.users where id in ('77777777-7777-7777-7777-777777777777','88888888-8888-8888-8888-888888888888');
+
+-- Project ownership tests.
 insert into public.up_contracts(contract_id,org_uid,title,status) values ('project_test','org1','Project test','ACTIVE');
 insert into public.up_rooms(room_id,org_uid,contract_id) values ('project_chat1','org1','project_test');
+select public.assign_project('project_test','33333333-3333-3333-3333-333333333333','11111111-1111-1111-1111-111111111111');
+select public.delegate_project('project_test','55555555-5555-5555-5555-555555555555','33333333-3333-3333-3333-333333333333');
+select pg_temp.check('delegation retains the responsible manager',(select manager_id::text from public.project_assignments where contract_id='project_test'),'33333333-3333-3333-3333-333333333333');
+select pg_temp.check('delegation routes client chat to worker',(select assigned_to::text from public.assignments where target_id='project_chat1'),'55555555-5555-5555-5555-555555555555');
+select pg_temp.check('delegation has an audit entry',(select count(*) from public.activity_log where action='team.project_delegated'),1::bigint);
+do $$ begin
+  perform public.delegate_project('project_test','22222222-2222-2222-2222-222222222222','33333333-3333-3333-3333-333333333333');
+  raise exception 'FAIL delegated to outside team';
+exception when sqlstate 'P0001' then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  raise notice 'PASS cannot delegate outside reporting team'; end $$;
+do $$ begin
+  perform public.delegate_project('project_test','55555555-5555-5555-5555-555555555555','44444444-4444-4444-4444-444444444444');
+  raise exception 'FAIL team lead bypassed delegation permission';
+exception when insufficient_privilege then raise notice 'PASS delegate role authorization enforced'; end $$;
+set role authenticated;
+do $$ begin
+  perform public.delegate_project('project_test','55555555-5555-5555-5555-555555555555','33333333-3333-3333-3333-333333333333');
+  raise exception 'FAIL unauthenticated delegation path';
+exception when insufficient_privilege then raise notice 'PASS browser cannot forge delegation'; end $$;
+reset role;
 select pg_temp.check('assign project attaches existing chat',
   public.assign_project('project_test','55555555-5555-5555-5555-555555555555','33333333-3333-3333-3333-333333333333'),1);
+select pg_temp.check('explicit ownership transfer clears previous manager',(select manager_id from public.project_assignments where contract_id='project_test'),null::uuid);
 insert into public.up_rooms(room_id,org_uid,contract_id) values ('project_chat2','org1','project_test');
 select pg_temp.check('future linked chat follows project owner',
   (select count(*) from public.assignments where project_contract_id='project_test' and assigned_to='55555555-5555-5555-5555-555555555555'),2::bigint);

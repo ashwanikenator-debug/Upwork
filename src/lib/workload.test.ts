@@ -17,6 +17,13 @@ test('explicit project ownership counts without chats and overrides legacy chat 
   assert.equal(summarizeWorkload(['a'], projects, [], settings).assigned.length, 0)
 })
 
+test('manager oversight does not double count delegated effort as personal work', () => {
+  const { projects } = buildWorkloadProjects([contract('c')],[],[],[{contract_id:'c',assigned_to:'b',manager_id:'a'}])
+  assert.equal(projects[0].managerId,'a')
+  assert.equal(summarizeWorkload(['a'],projects,[],settings).active.length,0)
+  assert.equal(summarizeWorkload(['b'],projects,[],settings).active.length,1)
+})
+
 test('shared contracts count once at team level and hours count only the individual shares', () => {
   const { projects } = buildWorkloadProjects([contract('c')], [room('r1', 'c'), room('r2', 'c'), room('r3', 'c')], [
     { target_id: 'r1', assigned_to: 'a' }, { target_id: 'r2', assigned_to: 'a' }, { target_id: 'r3', assigned_to: 'b' },

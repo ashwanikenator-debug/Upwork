@@ -461,7 +461,7 @@ export type Database = {
     Tables: {
       member_contacts: Table<{ user_id: string; whatsapp_phone: string | null; updated_by: string | null; updated_at: string }>
       team_workload_settings: Table<import('./workload').WorkloadSetting>
-      project_assignments: Table<{ contract_id: string; assigned_to: string; assigned_by: string | null; updated_at: string }>
+      project_assignments: Table<{ contract_id: string; assigned_to: string; assigned_by: string | null; updated_at: string; manager_id: string | null }>
       project_workload_plans: Table<import('./workload').WorkloadPlan>
       app_users: Table<AppUser>
       upwork_connections: Table<
@@ -594,6 +594,7 @@ export type Database = {
       >
     }
     Views: {
+      v_project_profiles: { Row: { id: string; label: string; org_uid: string }; Relationships: [] }
       v_upwork_health: { Row: UpworkHealth; Relationships: [] }
       v_room_participants: { Row: RoomParticipant; Relationships: [] }
       v_profiles: { Row: UpworkProfileView; Relationships: [] }
@@ -607,6 +608,10 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      delegate_project: { Args: { p_contract_id: string; p_member_id: string; p_actor_id: string }; Returns: number }
+      set_member_lead: { Args: { p_user_id: string; p_lead_id: string; p_actor_id: string }; Returns: undefined }
+      set_team_lead_manager: { Args: { p_user_id: string; p_manager_id: string; p_actor_id: string }; Returns: undefined }
+      provision_member: { Args: { p_user_id: string; p_full_name: string; p_whatsapp_phone: string | null; p_actor_id: string; p_role: AppRole; p_lead_id: string | null; p_manager_id: string | null }; Returns: undefined }
       assign_project: { Args: { p_contract_id: string; p_assigned_to: string | null; p_actor_id: string }; Returns: number }
       save_member_details: {
         Args: { p_user_id: string; p_full_name: string | null; p_whatsapp_phone: string | null; p_actor_id: string; p_role?: AppRole }

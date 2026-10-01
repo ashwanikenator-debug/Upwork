@@ -7,6 +7,7 @@ import { MemberActions } from '@/components/member-actions'
 import { MemberPhone } from '@/components/member-phone'
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { RoleSelect } from '@/components/role-select'
+import { ReportingSelect } from '@/components/reporting-select'
 import { Badge, Empty, Notice, PageHead, buttonClass } from '@/components/ui'
 import { requireUser } from '@/lib/auth'
 import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
@@ -50,7 +51,7 @@ export default async function TeamPage() {
     )
   }
 
-  const [{ data, error }, { data: grants }, { data: profiles }, { data: assignments }, { data: contacts, error: contactsError }] =
+  const [{ data, error }, { data: grants }, { data: profiles }, { data: assignments }, { data: contacts, error: contactsError }, { data: reporting, error: reportingError }] =
     await Promise.all([
     supabase
       .from('app_users')
@@ -61,9 +62,13 @@ export default async function TeamPage() {
     supabase.from('v_profiles').select('id, label'),
     supabase.from('assignments').select('assigned_to, target_id').eq('target_type', 'room'),
     supabase.from('member_contacts').select('user_id, whatsapp_phone'),
+    supabase.from('team_workload_settings').select('user_id, lead_id, manager_id'),
   ])
 
   const members = (data ?? []) as Member[]
+  const leads = members.filter((m) => m.is_active && m.role === 'team_lead').map((m) => ({ id: m.id, name: m.full_name || m.email }))
+  const managers = members.filter((m) => m.is_active && m.role === 'manager').map((m) => ({ id: m.id, name: m.full_name || m.email }))
+  const reportingById = new Map((reporting ?? []).map((r) => [r.user_id, r]))
   const phoneByUser = new Map((contacts ?? []).map((c) => [c.user_id, c.whatsapp_phone]))
   const profileLabel = new Map((profiles ?? []).map((p) => [p.id, p.label]))
 
@@ -94,7 +99,20 @@ export default async function TeamPage() {
         <Link href="/workload" className={buttonClass()}>Team workload</Link>
         <Link href="/projects" className={buttonClass()}>Assign projects</Link>
       </PageHead>
-      <div className="mb-5 min-w-0"><InviteMember canCreateOwner={can(user, 'roles:manage')} /></div>
+      <div className="mb-5 min-w-0"><InviteMember canCreateOwner={can(user, 'roles:manage')} leads={leads} managers={managers} /></div>
+      {!reportingError && <details className="mb-4 rounded border bg-surface p-4">
+        <summary className="cursor-pointer font-medium">Reporting hierarchy · Manager → Team lead → Team member</summary>
+        <p className="mt-2 text-xs text-soft">Reporting relationships only. Changing a team does not move projects or grant chat access.</p>
+        {managers.map((manager) => <div key={manager.id} className="mt-3 border-l-2 pl-3">
+          <p className="font-medium">{manager.name} · Manager</p>
+          {leads.filter((lead) => reportingById.get(lead.id)?.manager_id === manager.id).map((lead) => <div key={lead.id} className="ml-3 mt-2 border-l pl-3 text-sm">
+            <p>{lead.name} · Team lead</p>
+            <p className="mt-1 text-xs text-soft">{members.filter((m) => m.is_active && m.role === 'team_member' && reportingById.get(m.id)?.lead_id === lead.id).map((m) => m.full_name || m.email).join(', ') || 'No team members assigned'}</p>
+          </div>)}
+          {!leads.some((lead) => reportingById.get(lead.id)?.manager_id === manager.id) && <p className="mt-1 text-xs text-soft">No team leads assigned</p>}
+        </div>)}
+        <p className="mt-3 text-xs text-warn">{leads.filter((l) => !managers.some((m) => m.id === reportingById.get(l.id)?.manager_id)).length} team leads need a manager · {members.filter((m) => m.is_active && m.role === 'team_member' && !leads.some((l) => l.id === reportingById.get(m.id)?.lead_id)).length} team members need a team lead. Assign them in the table below.</p>
+      </details>}
 
       {error && <Notice tone="stop">Could not load the roster: {error.message}</Notice>}
 
@@ -124,6 +142,7 @@ export default async function TeamPage() {
                 <th className="px-4 py-2.5 font-medium">Member</th>
                 <th className="px-4 py-2.5 font-medium">Role</th>
                 <th className="px-4 py-2.5 font-medium">WhatsApp</th>
+                <th className="px-4 py-2.5 font-medium">Reports to</th>
                 <th className="px-4 py-2.5 font-medium">Conversation access</th>
                 <th className="px-4 py-2.5 font-medium">Manage</th>
               </tr>
@@ -160,6 +179,12 @@ export default async function TeamPage() {
 
                     <td className="px-4 py-3 align-top">
                       <MemberPhone userId={m.id} phone={phone} />
+                    </td>
+
+                    <td className="px-4 py-3 align-top">
+                      {reportingError ? <span className="text-xs text-stop">Reporting unavailable. Refresh.</span> : m.role === 'team_member' || m.role === 'team_lead' ? (
+                        <ReportingSelect key={`${m.id}:${m.role}:${reportingById.get(m.id)?.lead_id}:${reportingById.get(m.id)?.manager_id}`} userId={m.id} role={m.role} currentId={(m.role === 'team_member' ? reportingById.get(m.id)?.lead_id : reportingById.get(m.id)?.manager_id) ?? null} options={m.role === 'team_member' ? leads : managers} disabled={!m.is_active} />
+                      ) : <span className="text-xs text-faint">{m.role === 'manager' ? 'Manages team leads' : '—'}</span>}
                     </td>
 
                     <td className="px-4 py-3 align-top">

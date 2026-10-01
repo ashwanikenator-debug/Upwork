@@ -134,6 +134,7 @@ verify_rest() {
 }
 
 REST_CHECKS=(
+  v_project_profiles
   project_assignments
   member_contacts
   team_workload_settings

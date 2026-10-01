@@ -7,6 +7,12 @@ export const inviteSchema = z.object({
   fullName: z.string().trim().min(1, 'Name is required').max(120),
   role: z.enum(['owner', 'manager', 'team_lead', 'team_member', 'bidder']),
   whatsappPhone: z.string().max(80).optional().default(''),
+  leadId: z.union([z.string().uuid(), z.literal('')]).optional().default(''),
+  managerId: z.union([z.string().uuid(), z.literal('')]).optional().default(''),
+}).refine((value) => value.role !== 'team_member' || Boolean(value.leadId), {
+  message: 'Choose this team member’s team lead.', path: ['leadId'],
+}).refine((value) => value.role !== 'team_lead' || Boolean(value.managerId), {
+  message: 'Choose this team lead’s manager.', path: ['managerId'],
 })
 export type InviteInput = z.input<typeof inviteSchema>
 export type InviteResult = { error?: string; ok?: boolean; tempPassword?: string; email?: string; notice?: string }
@@ -44,7 +50,7 @@ export async function runInviteRows(rows: InviteRow[], create: (input: InviteInp
   for (const row of pendingInviteRows(rows)) {
     onStart(row.id)
     try {
-      const result = await create({ email: row.email, fullName: row.fullName, whatsappPhone: row.whatsappPhone, role: row.role })
+      const result = await create({ email: row.email, fullName: row.fullName, whatsappPhone: row.whatsappPhone, role: row.role, leadId: row.role === 'team_member' ? row.leadId : '', managerId: row.role === 'team_lead' ? row.managerId : '' })
       if (result.ok && result.tempPassword && result.email) {
         onResult(row.id, { kind: 'created', email: result.email, tempPassword: result.tempPassword, notice: result.notice })
       } else if (result.error) {

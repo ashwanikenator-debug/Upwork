@@ -20,7 +20,7 @@ import { inviteSchema } from '@/lib/member-invites'
  *
  * Returns a one-time password to hand over. No SMTP is involved anywhere.
  */
-export async function inviteMember(input: { email: string; fullName: string; role: AppRole; whatsappPhone?: string }) {
+export async function inviteMember(input: { email: string; fullName: string; role: AppRole; whatsappPhone?: string; leadId?: string; managerId?: string }) {
   const actor = await requireCapability('team:manage')
 
   const parsed = inviteSchema.safeParse(input)
@@ -42,6 +42,17 @@ export async function inviteMember(input: { email: string; fullName: string; rol
 
   const supabase = createAdminClient()
 
+  const leadId = role === 'team_member' ? parsed.data.leadId : null
+  const managerId = role === 'team_lead' ? parsed.data.managerId : null
+  if (managerId) {
+    const { data: manager, error: managerError } = await supabase.from('app_users').select('role, is_active').eq('id', managerId).maybeSingle()
+    if (managerError || manager?.role !== 'manager' || !manager.is_active) return { error: 'Select an active manager. Refresh the page if the list has changed.' }
+  }
+  if (leadId) {
+    const { data: lead, error: leadError } = await supabase.from('app_users').select('role, is_active').eq('id', leadId).maybeSingle()
+    if (leadError || lead?.role !== 'team_lead' || !lead.is_active) return { error: 'Select an active team lead. Refresh the page if the list has changed.' }
+  }
+
   const { data, error } = await supabase.auth.admin.createUser({
     email,
     password: tempPassword,
@@ -56,9 +67,11 @@ export async function inviteMember(input: { email: string; fullName: string; rol
   // The on_auth_user_created trigger has already inserted the app_users row as
   // a bidder (or owner, if this is the very first account). Apply the intended
   // role, and the name in case the trigger ran before metadata was readable.
-  const { error: roleError } = await supabase.rpc('save_member_details', {
+  const { error: roleError } = await supabase.rpc('provision_member', {
     p_user_id: data.user.id, p_full_name: fullName, p_role: role,
     p_whatsapp_phone: phone, p_actor_id: actor.id,
+    p_lead_id: leadId || null,
+    p_manager_id: managerId || null,
   })
 
   await logActivity({
@@ -66,14 +79,37 @@ export async function inviteMember(input: { email: string; fullName: string; rol
     action: 'team.member_invited',
     targetType: 'user',
     targetId: data.user.id,
-    payload: { email, role },
+    payload: { email, role, leadId, managerId },
     succeeded: !roleError,
     error: roleError?.message,
   })
 
   revalidatePath('/team')
+  revalidatePath('/workload')
   // The account already exists: preserve its one-time credentials if provisioning needs repair.
-  return { ok: true, tempPassword, email, notice: roleError ? 'Account created, but the selected role and phone could not be saved. Check the role and use Edit details in Team before granting access.' : undefined }
+  return { ok: true, tempPassword, email, notice: roleError ? 'Account created, but role, phone and reporting setup failed. Review these details in Team before sharing login details or granting access.' : undefined }
+}
+
+export async function changeTeamLeadManager(userId: string, managerId: string) {
+  const actor = await requireCapability('team:manage')
+  if (!z.string().uuid().safeParse(userId).success || !z.string().uuid().safeParse(managerId).success) return { error: 'Choose a team lead and manager.' }
+  const { error } = await createAdminClient().rpc('set_team_lead_manager', { p_user_id: userId, p_manager_id: managerId, p_actor_id: actor.id })
+  if (error) return { error: error.message }
+  revalidatePath('/team')
+  revalidatePath('/workload')
+  revalidatePath('/activity')
+  return { ok: true }
+}
+
+export async function changeMemberLead(userId: string, leadId: string) {
+  const actor = await requireCapability('team:manage')
+  if (!z.string().uuid().safeParse(userId).success || !z.string().uuid().safeParse(leadId).success) return { error: 'Choose a member and team lead.' }
+  const { error } = await createAdminClient().rpc('set_member_lead', { p_user_id: userId, p_lead_id: leadId, p_actor_id: actor.id })
+  if (error) return { error: error.message }
+  revalidatePath('/team')
+  revalidatePath('/workload')
+  revalidatePath('/activity')
+  return { ok: true }
 }
 
 /**
