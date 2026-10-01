@@ -44,6 +44,8 @@ type Describer = (ctx: {
  * <conversation> to X" put the same two names in opposite places.
  */
 const DESCRIBE: Record<string, Describer> = {
+  'team.project_assigned': ({ payload, person }) => ({ verb: `${payload.assignedTo ? 'assigned' : 'unassigned'} project ${String(payload.title || 'contract')}`, to: person(payload.assignedTo), note: `${payload.linkedChats ?? 0} linked chats updated` }),
+  'inbox.project_auto_assigned': ({ payload, person }) => ({ verb: 'automatically assigned the project chat', to: person(payload.assignedTo) }),
   'workload.member_updated': ({ person, targetId }) => ({ verb: `updated the reporting lead and weekly capacity for ${person(targetId) ?? 'a member'}` }),
   'workload.project_updated': ({ payload, person }) => ({ verb: `updated a project workload plan for ${person(payload.userId) ?? 'a member'}`, note: payload.weeklyHours == null ? 'hours not estimated' : `${payload.weeklyHours} planned hours/week` }),
   'inbox.replied': ({ payload, person }) => ({

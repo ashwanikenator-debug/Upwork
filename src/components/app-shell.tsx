@@ -32,6 +32,7 @@ const WORK: NavItem[] = [
 ]
 
 const MANAGE: NavItem[] = [
+  { href: '/projects', label: 'Projects', capability: 'team:manage' },
   { href: '/workload', label: 'Team workload', capability: 'team:manage' },
   { href: '/board', label: 'Board', capability: 'inbox:assign' },
   { href: '/reviews', label: 'Reviews', capability: 'inbox:assign' },

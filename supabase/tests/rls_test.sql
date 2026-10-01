@@ -458,6 +458,54 @@ reset role;
 set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 
 -- ---------------------------------------------------- private WhatsApp contacts
+-- Project ownership: immediate and future chats, reassignment, unassignment, permissions.
+insert into public.up_contracts(contract_id,org_uid,title,status) values ('project_test','org1','Project test','ACTIVE');
+insert into public.up_rooms(room_id,org_uid,contract_id) values ('project_chat1','org1','project_test');
+select pg_temp.check('assign project attaches existing chat',
+  public.assign_project('project_test','55555555-5555-5555-5555-555555555555','33333333-3333-3333-3333-333333333333'),1);
+insert into public.up_rooms(room_id,org_uid,contract_id) values ('project_chat2','org1','project_test');
+select pg_temp.check('future linked chat follows project owner',
+  (select count(*) from public.assignments where project_contract_id='project_test' and assigned_to='55555555-5555-5555-5555-555555555555'),2::bigint);
+set role authenticated;
+set request.jwt.claim.sub='55555555-5555-5555-5555-555555555555';
+select pg_temp.check('assigned member can see project chat', public.can_see_target('room','project_chat2'),true);
+select pg_temp.check('assigned member sees own project ownership',(select count(*) from public.project_assignments),1::bigint);
+do $$ begin
+  perform public.assign_project('project_test',auth.uid(),auth.uid());
+  raise exception 'FAIL direct project assignment allowed';
+exception when insufficient_privilege then raise notice 'PASS project assignment RPC blocked from browser'; end $$;
+reset role;
+do $$ begin
+  perform public.assign_project('project_test','44444444-4444-4444-4444-444444444444','44444444-4444-4444-4444-444444444444');
+  raise exception 'FAIL lead bypassed project management permission';
+exception when insufficient_privilege then raise notice 'PASS lead cannot bypass project management'; end $$;
+do $$ begin
+  update public.assignments set assigned_to='44444444-4444-4444-4444-444444444444' where target_id='project_chat1';
+  raise exception 'FAIL project chat diverged';
+exception when sqlstate 'P0001' then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  raise notice 'PASS legacy chat picker cannot diverge from project ownership'; end $$;
+select public.assign_project('project_test','44444444-4444-4444-4444-444444444444','11111111-1111-1111-1111-111111111111');
+select pg_temp.check('reassignment moves all linked chats',
+  (select count(*) from public.assignments where project_contract_id='project_test' and assigned_to='44444444-4444-4444-4444-444444444444'),2::bigint);
+set role authenticated;
+set request.jwt.claim.sub='55555555-5555-5555-5555-555555555555';
+select pg_temp.check('old member loses assignment-only chat access', public.can_see_target('room','project_chat2'),false);
+select pg_temp.check('other member cannot enumerate project owners',(select count(*) from public.project_assignments),0::bigint);
+reset role;
+delete from public.up_rooms where room_id='project_chat2';
+select public.assign_project('project_test',null,'11111111-1111-1111-1111-111111111111');
+select pg_temp.check('unassignment clears even expired managed chats',
+  (select count(*) from public.assignments where project_contract_id='project_test'),0::bigint);
+select public.assign_project('project_test','44444444-4444-4444-4444-444444444444','11111111-1111-1111-1111-111111111111');
+set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+update public.app_users set is_active=false where id='44444444-4444-4444-4444-444444444444';
+update public.app_users set is_active=true where id='44444444-4444-4444-4444-444444444444';
+select pg_temp.check('reactivation does not restore project ownership',(select count(*) from public.project_assignments),0::bigint);
+delete from public.up_rooms where room_id='project_chat1';
+delete from public.up_contracts where contract_id='project_test';
+
+-- ---------------------------------------------------- private WhatsApp contacts
 select public.save_member_details('55555555-5555-5555-5555-555555555555', null,
   '+919876543210', '33333333-3333-3333-3333-333333333333');
 select pg_temp.check('phone addition is audited with masked digits',

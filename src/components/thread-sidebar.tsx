@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 
 import { assignRoom, syncThread } from '@/app/inbox/actions'
 
@@ -21,6 +22,8 @@ export function ThreadSidebar({
   assignedTo,
   currentUserId,
   canAssign,
+  projectManaged = false,
+  canManageProjects = false,
   participantIds,
 }: {
   roomId: string
@@ -28,6 +31,8 @@ export function ThreadSidebar({
   assignedTo: string | null
   currentUserId: string
   canAssign: boolean
+  projectManaged?: boolean
+  canManageProjects?: boolean
   /** Members whose own Upwork account can act in this room. */
   participantIds: string[]
 }) {
@@ -76,9 +81,9 @@ export function ThreadSidebar({
       <section className="rounded-[--radius] border bg-surface p-4">
         <h2 className="text-sm font-semibold">Assigned to</h2>
         <select
-          value={assignee}
+          value={projectManaged ? (assignedTo ?? '') : assignee}
           onChange={(e) => changeAssignee(e.target.value)}
-          disabled={pending || !canAssign}
+          disabled={pending || !canAssign || projectManaged}
           className="mt-2 w-full rounded-[--radius-sm] border bg-sunk px-2 py-1.5 text-sm outline-none focus:border-line-strong disabled:opacity-50"
         >
           <option value="">Unassigned</option>
@@ -93,6 +98,7 @@ export function ThreadSidebar({
             )
           })}
         </select>
+        {projectManaged && <p className="mt-2 text-xs text-soft">Assigned automatically with the project. {canManageProjects ? <Link href="/projects" className="underline">Change project + chats together</Link> : 'Ask an owner or manager to change project ownership.'}</p>}
 
         {assignee && members.find((m) => m.id === assignee)?.role === 'team_member' ? (
           <p className="mt-1.5 rounded bg-warn/10 px-2 py-1 text-xs text-warn">

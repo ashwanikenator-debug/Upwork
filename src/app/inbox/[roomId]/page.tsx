@@ -116,7 +116,7 @@ export default async function ThreadPage({
       supabase.from('app_users').select('id, full_name, email, role').eq('is_active', true),
       supabase
         .from('assignments')
-        .select('assigned_to')
+        .select('assigned_to, project_contract_id')
         .eq('target_type', 'room')
         .eq('target_id', roomId)
         .maybeSingle(),
@@ -206,7 +206,7 @@ export default async function ThreadPage({
   const canDraft = can(user, 'inbox:draft')
   const canAssignThread = can(user, 'inbox:assign') || can(user, 'inbox:assign_team')
   const assignableMembers =
-    user.role === 'team_lead' ? (members ?? []).filter((m) => m.role === 'team_member') : (members ?? [])
+    user.role === 'team_lead' ? (members ?? []).filter((m) => m.role === 'team_member' || m.id === assignment?.assigned_to) : (members ?? [])
   const participantApprovers = participantList
     .filter((p) => p.can_send && canApproveTeamMemberReply(p.role))
     .map((p) => ({ id: p.user_id, name: p.full_name || p.email }))
@@ -276,6 +276,8 @@ export default async function ThreadPage({
               assignedTo={assignment?.assigned_to ?? null}
               currentUserId={user.id}
               canAssign={canAssignThread}
+              projectManaged={Boolean(assignment?.project_contract_id)}
+              canManageProjects={can(user, 'team:manage')}
               participantIds={participantList.map((p) => p.user_id)}
             />
 

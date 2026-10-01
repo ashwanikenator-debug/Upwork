@@ -93,6 +93,7 @@ export default async function TeamPage() {
       >
         <InviteMember canCreateOwner={can(user, 'roles:manage')} />
         <Link href="/workload" className={buttonClass()}>Team workload</Link>
+        <Link href="/projects" className={buttonClass()}>Assign projects</Link>
       </PageHead>
 
       {error && <Notice tone="stop">Could not load the roster: {error.message}</Notice>}

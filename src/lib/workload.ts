@@ -27,6 +27,7 @@ export type WorkloadProject = WorkloadContract & {
 export function buildWorkloadProjects(
   contracts: WorkloadContract[], rooms: WorkloadRoom[],
   assignments: { target_id: string; assigned_to: string }[],
+  projectAssignments: { contract_id: string; assigned_to: string }[] = [],
 ): { projects: WorkloadProject[]; unmatchedRooms: WorkloadRoom[] } {
   const working = (status: string | null) => ['ACTIVE', 'PAUSED'].includes(status?.toUpperCase() ?? '')
   const knownContracts = new Map(contracts.map((c) => [c.contract_id, c]))
@@ -46,6 +47,10 @@ export function buildWorkloadProjects(
     project.roomIds.push(room.room_id)
     const owner = owners.get(room.room_id)
     if (owner && !project.memberIds.includes(owner)) project.memberIds.push(owner)
+  }
+  for (const assignment of projectAssignments) {
+    const project = byId.get(assignment.contract_id)
+    if (project) project.memberIds = [assignment.assigned_to]
   }
   return { projects: [...byId.values()], unmatchedRooms }
 }

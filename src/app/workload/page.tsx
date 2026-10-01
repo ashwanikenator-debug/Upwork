@@ -37,16 +37,17 @@ export default async function WorkloadPage({ searchParams }: {
       allRows((a, b) => db.from('up_rooms').select('room_id, room_name, contract_id, contract_status').order('room_id').range(a, b)),
       allRows((a, b) => db.from('assignments').select('target_id, assigned_to').eq('target_type', 'room').order('id').range(a, b)),
       allRows((a, b) => db.from('v_room_wait').select('*').order('room_id').range(a, b)),
+      allRows((a, b) => db.from('project_assignments').select('*').order('contract_id').range(a, b)),
     ])
   } catch {
     return <AppShell user={user}><PageHead title="Team workload" /><Notice tone="stop">Workload data could not be loaded. Refresh to try again; availability cannot be calculated until all assignments and contracts are available.</Notice></AppShell>
   }
-  const [roster, settings, plans, contracts, rooms, assignments, waits] = data
+  const [roster, settings, plans, contracts, rooms, assignments, waits, ownership] = data
   const members = roster.filter((m) => m.is_active).sort((a, b) => (a.full_name ?? '').localeCompare(b.full_name ?? ''))
   const leads = members.filter((m) => m.role === 'team_lead')
   const leadIds = new Set(leads.map((l) => l.id))
   const validSettings = settings.map((s) => ({ ...s, lead_id: s.lead_id && leadIds.has(s.lead_id) ? s.lead_id : null }))
-  const { projects, unmatchedRooms } = buildWorkloadProjects(contracts, rooms, assignments)
+  const { projects, unmatchedRooms } = buildWorkloadProjects(contracts, rooms, assignments, ownership)
   const settingsById = new Map(validSettings.map((s) => [s.user_id, s]))
   const assignmentsByRoom = new Map(assignments.map((a) => [a.target_id, a.assigned_to]))
   const mirroredRoomIds = new Set(rooms.map((r) => r.room_id))
@@ -73,6 +74,7 @@ export default async function WorkloadPage({ searchParams }: {
   return <AppShell user={user}>
     <PageHead title="Team workload" meta="Project ownership, weekly plans and available capacity for owners and managers.">
       <Link href="/team" className={buttonClass()}>Manage team</Link>
+      <Link href="/projects" className={buttonClass('primary')}>Assign projects</Link>
     </PageHead>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Figure label="Active projects" value={projects.filter((p) => p.status === 'ACTIVE').length} hint={`${projects.filter((p) => p.status === 'PAUSED').length} paused`} />
@@ -144,7 +146,7 @@ export default async function WorkloadPage({ searchParams }: {
             const overdue = p.status === 'ACTIVE' && plan?.due_on && plan.due_on < today
             const allocated = plans.filter((v) => v.contract_id === p.contract_id && p.memberIds.includes(v.user_id)).reduce((sum, v) => sum + Number(v.weekly_hours ?? 0), 0)
             return <div key={p.contract_id} className="rounded-[--radius-sm] border border-line bg-sunk/30 p-3">
-              <div className="flex flex-wrap items-center gap-2"><Link className="text-sm font-semibold underline underline-offset-2" href={`/inbox/${encodeURIComponent(roomId)}`}>{p.client_name || p.title || p.contract_id}</Link><Badge tone={p.status === 'ACTIVE' ? 'ok' : 'warn'}>{p.status === 'ACTIVE' ? 'Active' : 'Paused'}</Badge>{overdue && <Badge tone="stop">Delivery overdue</Badge>}{plan?.blocker && <Badge tone="warn">Blocked</Badge>}</div>
+              <div className="flex flex-wrap items-center gap-2"><Link className="text-sm font-semibold underline underline-offset-2" href={roomId ? `/inbox/${encodeURIComponent(roomId)}` : '/projects'}>{p.client_name || p.title || p.contract_id}</Link><Badge tone={p.status === 'ACTIVE' ? 'ok' : 'warn'}>{p.status === 'ACTIVE' ? 'Active' : 'Paused'}</Badge>{overdue && <Badge tone="stop">Delivery overdue</Badge>}{plan?.blocker && <Badge tone="warn">Blocked</Badge>}</div>
               <p className="mt-1 text-xs text-soft">{p.title} · {p.contract_type || 'Type unavailable'}{p.weekly_hours_limit != null ? ` · limit ${p.weekly_hours_limit} h/week` : ''}</p>
               {p.memberIds.length > 1 && <p className="mt-1 text-xs text-warn">Shared across {p.memberIds.length} assignees; enter only this person’s hours. Total plan: {hours(allocated)} h/week.</p>}
               {p.weekly_hours_limit != null && allocated > Number(p.weekly_hours_limit) && <p className="mt-1 text-xs text-stop">Combined planned hours exceed this contract’s weekly limit.</p>}
@@ -161,7 +163,7 @@ export default async function WorkloadPage({ searchParams }: {
     <Panel className="mt-4" title="Projects to assign" hint="Agency-wide active or paused contracts with no active member assigned to a linked chat.">
       {unassigned.length === 0 ? <p className="text-sm text-soft">Every synced project has an active owner.</p> : <details><summary className="cursor-pointer text-sm">Show {unassigned.length} projects</summary><ul className="mt-3 divide-y divide-line">{unassigned.map((p) => <li key={p.contract_id} className="py-2 text-sm">
         <span className="font-medium">{p.client_name || p.title || p.contract_id}</span> · {p.title} · {p.status === 'ACTIVE' ? 'Active' : 'Paused'}
-        {p.roomIds[0] ? <Link href={`/inbox/${encodeURIComponent(p.roomIds[0])}`} className="ml-2 text-xs underline">Open chat to assign</Link> : <span className="ml-2 text-xs text-warn">Chat not synced yet</span>}
+        <Link href="/projects" className="ml-2 text-xs underline">Assign project + chats</Link>
       </li>)}</ul></details>}
     </Panel>
     <p className="mt-4 text-xs text-faint">Contract data last refreshed as early as {formatDateTime(oldestContractSync, 'not yet synced')}. Hours are planned effort, not time logged by individual employees. Update capacity for leave and other responsibilities before assigning more work.</p>

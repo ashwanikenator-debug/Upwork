@@ -54,9 +54,12 @@ export async function saveProjectWorkload(input: unknown) {
   if (!member?.is_active || !['ACTIVE', 'PAUSED'].includes(contract?.status?.toUpperCase() ?? '')) {
     return { error: 'This member or contract is no longer active in the workload view. Refresh the page.' }
   }
-  if (assignmentError || !assignments?.length) return { error: 'Assign this project’s conversation to the member first.' }
+  const { data: ownership, error: ownershipError } = await db.from('project_assignments').select('assigned_to').eq('contract_id', v.contractId).maybeSingle()
+  if (ownershipError) return { error: 'Could not verify project ownership. Refresh and retry.' }
+  if (ownership && ownership.assigned_to !== v.userId) return { error: 'This project has been reassigned. Refresh the page.' }
+  if (!ownership && (assignmentError || !assignments?.length)) return { error: 'Assign this project to the member in Projects first.' }
   const { data: rooms, error: roomError } = await db.from('up_rooms').select('room_id').eq('contract_id', v.contractId)
-  if (roomError || !rooms?.some((r) => assignments.some((a) => a.target_id === r.room_id))) {
+  if (!ownership && (roomError || !rooms?.some((r) => assignments?.some((a) => a.target_id === r.room_id)))) {
     return { error: 'This project is no longer assigned to that member. Refresh the page.' }
   }
   const { error } = await db.from('project_workload_plans').upsert({

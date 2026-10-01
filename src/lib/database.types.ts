@@ -123,6 +123,7 @@ export type UpMessage = {
 }
 
 export type Assignment = {
+  project_contract_id?: string | null
   id: string
   target_type: AssignmentTarget
   target_id: string
@@ -460,6 +461,7 @@ export type Database = {
     Tables: {
       member_contacts: Table<{ user_id: string; whatsapp_phone: string | null; updated_by: string | null; updated_at: string }>
       team_workload_settings: Table<import('./workload').WorkloadSetting>
+      project_assignments: Table<{ contract_id: string; assigned_to: string; assigned_by: string | null; updated_at: string }>
       project_workload_plans: Table<import('./workload').WorkloadPlan>
       app_users: Table<AppUser>
       upwork_connections: Table<
@@ -605,6 +607,7 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      assign_project: { Args: { p_contract_id: string; p_assigned_to: string | null; p_actor_id: string }; Returns: number }
       save_member_details: {
         Args: { p_user_id: string; p_full_name: string | null; p_whatsapp_phone: string | null; p_actor_id: string; p_role?: AppRole }
         Returns: undefined
