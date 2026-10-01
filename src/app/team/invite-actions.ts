@@ -5,15 +5,17 @@ import { randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { requireCapability } from '@/lib/auth'
+import { requireCapability, requireUser, can } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { logActivity } from '@/lib/activity'
 import type { AppRole } from '@/lib/database.types'
+import { normalizeWhatsAppPhone } from '@/lib/phone'
 
 const inviteSchema = z.object({
   email: z.email('That does not look like an email address'),
   fullName: z.string().trim().min(1, 'Name is required').max(120),
   role: z.enum(['owner', 'manager', 'team_lead', 'team_member', 'bidder']),
+  whatsappPhone: z.string().max(80).optional().default(''),
 })
 
 /**
@@ -23,7 +25,7 @@ const inviteSchema = z.object({
  *
  * Returns a one-time password to hand over. No SMTP is involved anywhere.
  */
-export async function inviteMember(input: { email: string; fullName: string; role: AppRole }) {
+export async function inviteMember(input: { email: string; fullName: string; role: AppRole; whatsappPhone?: string }) {
   const actor = await requireCapability('team:manage')
 
   const parsed = inviteSchema.safeParse(input)
@@ -31,6 +33,9 @@ export async function inviteMember(input: { email: string; fullName: string; rol
     return { error: parsed.error.issues[0]?.message ?? 'Invalid input' }
   }
   const { email, fullName, role } = parsed.data
+  let phone: string | null
+  try { phone = normalizeWhatsAppPhone(parsed.data.whatsappPhone) }
+  catch (error) { return { error: error instanceof Error ? error.message : 'Invalid phone number' } }
 
   // Only an owner may mint another owner.
   if (role === 'owner' && actor.role !== 'owner') {
@@ -56,10 +61,10 @@ export async function inviteMember(input: { email: string; fullName: string; rol
   // The on_auth_user_created trigger has already inserted the app_users row as
   // a bidder (or owner, if this is the very first account). Apply the intended
   // role, and the name in case the trigger ran before metadata was readable.
-  const { error: roleError } = await supabase
-    .from('app_users')
-    .update({ role, full_name: fullName })
-    .eq('id', data.user.id)
+  const { error: roleError } = await supabase.rpc('save_member_details', {
+    p_user_id: data.user.id, p_full_name: fullName, p_role: role,
+    p_whatsapp_phone: phone, p_actor_id: actor.id,
+  })
 
   await logActivity({
     actorId: actor.id,
@@ -71,10 +76,9 @@ export async function inviteMember(input: { email: string; fullName: string; rol
     error: roleError?.message,
   })
 
-  if (roleError) return { error: roleError.message }
-
   revalidatePath('/team')
-  return { ok: true, tempPassword, email }
+  // The account already exists: preserve its one-time credentials if provisioning needs repair.
+  return { ok: true, tempPassword, email, notice: roleError ? 'Account created, but the selected role and phone could not be saved. Check the role and use Edit details in Team before granting access.' : undefined }
 }
 
 /**
@@ -135,17 +139,23 @@ export async function reactivateMember(userId: string) {
   }
 }
 
-/** Rename a member. Email is their sign-in identity and is deliberately fixed. */
-export async function updateMember(userId: string, fullName: string) {
+/** Update private contact details. Email remains the sign-in identity. */
+export async function updateMember(userId: string, fullName: string, whatsappPhone: string) {
   const actor = await requireCapability('team:manage')
 
   const name = fullName.trim()
   if (!name) return { error: 'Name cannot be empty' }
   if (name.length > 120) return { error: 'That name is too long' }
+  if (!z.string().uuid().safeParse(userId).success) return { error: 'Invalid member.' }
+  let phone: string | null
+  try { phone = normalizeWhatsAppPhone(whatsappPhone) }
+  catch (error) { return { error: error instanceof Error ? error.message : 'Invalid phone number' } }
 
   const supabase = createAdminClient()
 
-  const { error } = await supabase.from('app_users').update({ full_name: name }).eq('id', userId)
+  const { error } = await supabase.rpc('save_member_details', {
+    p_user_id: userId, p_full_name: name, p_whatsapp_phone: phone, p_actor_id: actor.id,
+  })
   if (error) return { error: error.message }
 
   // Keep the auth record in step so it survives a re-provision.
@@ -153,14 +163,25 @@ export async function updateMember(userId: string, fullName: string) {
     .updateUserById(userId, { user_metadata: { full_name: name } })
     .catch(() => undefined)
 
-  await logActivity({
-    actorId: actor.id,
-    action: 'team.member_renamed',
-    targetType: 'user',
-    targetId: userId,
-    payload: { fullName: name },
-  })
+  revalidatePath('/team')
+  revalidatePath('/workload')
+  return { ok: true }
+}
 
+/** Phone-only editing: staff manage the roster; team leads can edit only themselves. */
+export async function updateMemberPhone(userId: string, whatsappPhone: string) {
+  const actor = await requireUser()
+  if (!can(actor, 'team:manage') && !(actor.role === 'team_lead' && actor.id === userId)) {
+    return { error: 'You can only update your own number.' }
+  }
+  if (!z.string().uuid().safeParse(userId).success) return { error: 'Invalid member.' }
+  let phone: string | null
+  try { phone = normalizeWhatsAppPhone(whatsappPhone) }
+  catch (error) { return { error: error instanceof Error ? error.message : 'Invalid phone number' } }
+  const { error } = await createAdminClient().rpc('save_member_details', {
+    p_user_id: userId, p_full_name: null, p_whatsapp_phone: phone, p_actor_id: actor.id,
+  })
+  if (error) return { error: error.message }
   revalidatePath('/team')
   return { ok: true }
 }

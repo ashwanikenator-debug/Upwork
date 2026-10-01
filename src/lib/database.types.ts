@@ -458,6 +458,7 @@ type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
 export type Database = {
   public: {
     Tables: {
+      member_contacts: Table<{ user_id: string; whatsapp_phone: string | null; updated_by: string | null; updated_at: string }>
       team_workload_settings: Table<import('./workload').WorkloadSetting>
       project_workload_plans: Table<import('./workload').WorkloadPlan>
       app_users: Table<AppUser>
@@ -604,6 +605,10 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      save_member_details: {
+        Args: { p_user_id: string; p_full_name: string | null; p_whatsapp_phone: string | null; p_actor_id: string; p_role?: AppRole }
+        Returns: undefined
+      }
       bump_sync_budget: {
         Args: {
           p_endpoint: string

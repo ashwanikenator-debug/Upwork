@@ -129,6 +129,10 @@ const DESCRIBE: Record<string, Describer> = {
   }),
 
   'team.member_invited': ({ person, targetId }) => ({ verb: `added ${person(targetId) ?? 'a member'}` }),
+  'team.whatsapp_updated': ({ person, targetId, payload }) => ({
+    verb: `${payload.change === 'added' ? 'added' : payload.change === 'removed' ? 'removed' : 'changed'} the WhatsApp number for ${person(targetId) ?? 'a member'}`,
+    note: `${payload.before ?? 'not added'} → ${payload.after ?? 'not added'}`,
+  }),
   'team.member_deactivated': ({ person, targetId }) => ({
     verb: `deactivated ${person(targetId) ?? 'a member'}`,
   }),

@@ -1,12 +1,14 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 
 import { AppShell } from '@/components/app-shell'
 import { InviteMember } from '@/components/invite-member'
 import { MemberActions } from '@/components/member-actions'
+import { MemberPhone } from '@/components/member-phone'
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { RoleSelect } from '@/components/role-select'
 import { Badge, Empty, Notice, PageHead, buttonClass } from '@/components/ui'
-import { requireCapability } from '@/lib/auth'
+import { requireUser } from '@/lib/auth'
 import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import type { AppRole } from '@/lib/database.types'
@@ -28,10 +30,27 @@ type Member = {
  * have been granted, which is what this shows instead.
  */
 export default async function TeamPage() {
-  const user = await requireCapability('team:manage')
+  const user = await requireUser()
+  if (!can(user, 'team:manage') && user.role !== 'team_lead') redirect('/?error=forbidden')
   const supabase = await createClient()
 
-  const [{ data, error }, { data: grants }, { data: profiles }, { data: assignments }] =
+  if (user.role === 'team_lead') {
+    const { data: contact, error } = await supabase.from('member_contacts')
+      .select('whatsapp_phone').eq('user_id', user.id).maybeSingle()
+    return (
+      <AppShell user={user}>
+        <PageHead title="My contact number" meta="Add your WhatsApp number for work-related contact. Owners and managers can also manage it. Changes are recorded in Activity." />
+        {error ? <Notice tone="stop">Could not load your number. Refresh before editing.</Notice> : (
+          <div className="max-w-md rounded-[--radius] border bg-surface p-5">
+            <h2 className="mb-3 font-medium">{user.full_name || user.email}</h2>
+            <MemberPhone userId={user.id} phone={contact?.whatsapp_phone ?? null} />
+          </div>
+        )}
+      </AppShell>
+    )
+  }
+
+  const [{ data, error }, { data: grants }, { data: profiles }, { data: assignments }, { data: contacts, error: contactsError }] =
     await Promise.all([
     supabase
       .from('app_users')
@@ -41,9 +60,11 @@ export default async function TeamPage() {
     supabase.from('profile_grants').select('user_id, profile_id, can_send'),
     supabase.from('v_profiles').select('id, label'),
     supabase.from('assignments').select('assigned_to, target_id').eq('target_type', 'room'),
+    supabase.from('member_contacts').select('user_id, whatsapp_phone'),
   ])
 
   const members = (data ?? []) as Member[]
+  const phoneByUser = new Map((contacts ?? []).map((c) => [c.user_id, c.whatsapp_phone]))
   const profileLabel = new Map((profiles ?? []).map((p) => [p.id, p.label]))
 
   const accessByUser = new Map<string, { id: string; label: string; canSend: boolean }[]>()
@@ -90,15 +111,18 @@ export default async function TeamPage() {
         </div>
       )}
 
-      {members.length === 0 ? (
+      {contactsError ? (
+        <Notice tone="stop">Could not load member contact details. Refresh before editing members.</Notice>
+      ) : members.length === 0 ? (
         <Empty title="No members yet">The first person to sign in becomes the owner.</Empty>
       ) : (
-        <div className="overflow-hidden rounded-[--radius] border border-line bg-surface">
+        <div className="overflow-x-auto rounded-[--radius] border border-line bg-surface">
           <table className="w-full text-sm">
             <thead className="border-b border-line bg-sunk text-left">
               <tr className="text-[11px] uppercase tracking-[0.1em] text-faint">
                 <th className="px-4 py-2.5 font-medium">Member</th>
                 <th className="px-4 py-2.5 font-medium">Role</th>
+                <th className="px-4 py-2.5 font-medium">WhatsApp</th>
                 <th className="px-4 py-2.5 font-medium">Conversation access</th>
                 <th className="px-4 py-2.5 font-medium">Manage</th>
               </tr>
@@ -106,6 +130,7 @@ export default async function TeamPage() {
             <tbody>
               {members.map((m) => {
                 const access = accessByUser.get(m.id) ?? []
+                const phone = phoneByUser.get(m.id) ?? null
                 const assignedCount = (assignments ?? []).filter(
                   (a) => a.assigned_to === m.id,
                 ).length
@@ -130,6 +155,10 @@ export default async function TeamPage() {
                           {ROLE_LABELS[m.role]}
                         </span>
                       )}
+                    </td>
+
+                    <td className="px-4 py-3 align-top">
+                      <MemberPhone userId={m.id} phone={phone} />
                     </td>
 
                     <td className="px-4 py-3 align-top">
@@ -165,6 +194,7 @@ export default async function TeamPage() {
                         userId={m.id}
                         fullName={m.full_name}
                         email={m.email}
+                        whatsappPhone={phone}
                         isActive={m.is_active}
                         canDelete={can(user, 'roles:manage')}
                         isSelf={m.id === user.id}

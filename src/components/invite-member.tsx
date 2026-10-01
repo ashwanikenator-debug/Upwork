@@ -10,9 +10,10 @@ export function InviteMember({ canCreateOwner }: { canCreateOwner: boolean }) {
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
+  const [whatsappPhone, setWhatsappPhone] = useState('')
   const [role, setRole] = useState<AppRole>('team_member')
   const [error, setError] = useState<string | null>(null)
-  const [created, setCreated] = useState<{ email: string; tempPassword: string } | null>(null)
+  const [created, setCreated] = useState<{ email: string; tempPassword: string; notice?: string } | null>(null)
   const [pending, startTransition] = useTransition()
 
   const roles: AppRole[] = canCreateOwner
@@ -24,15 +25,16 @@ export function InviteMember({ canCreateOwner }: { canCreateOwner: boolean }) {
     setError(null)
 
     startTransition(async () => {
-      const result = await inviteMember({ email, fullName, role })
+      const result = await inviteMember({ email, fullName, role, whatsappPhone })
       if (result?.error) {
         setError(result.error)
         return
       }
       if (result?.ok && result.tempPassword) {
-        setCreated({ email: result.email!, tempPassword: result.tempPassword })
+        setCreated({ email: result.email!, tempPassword: result.tempPassword, notice: result.notice })
         setEmail('')
         setFullName('')
+        setWhatsappPhone('')
         setRole('team_member')
       }
     })
@@ -69,6 +71,7 @@ export function InviteMember({ canCreateOwner }: { canCreateOwner: boolean }) {
       {created ? (
         <div className="mt-4 rounded-[--radius-sm] bg-ok/10 p-4">
           <p className="text-sm text-ok">Account created for {created.email}.</p>
+          {created.notice && <p role="alert" className="mt-2 text-sm text-stop">{created.notice}</p>}
           <p className="mt-2 text-xs text-soft">
             Send them this. The password is shown once and never stored in readable form. They do
             not need an Upwork login of their own — the portal holds the agency&apos;s profiles.
@@ -108,12 +111,13 @@ from the Team page after your first sign-in.`}
           </button>
         </div>
       ) : (
-        <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-3">
+        <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">
           <input
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Full name"
+            aria-label="Full name"
             className="rounded-[--radius-sm] border bg-sunk px-3 py-2 text-sm outline-none focus:border-line-strong"
           />
           <input
@@ -122,11 +126,26 @@ from the Team page after your first sign-in.`}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="email@your-agency.com"
+            aria-label="Email address"
             className="rounded-[--radius-sm] border bg-sunk px-3 py-2 text-sm outline-none focus:border-line-strong"
           />
-          <div className="flex gap-2">
+          <label className="text-xs text-soft">
+            WhatsApp number (optional)
+            <input
+              type="tel"
+              autoComplete="tel"
+              maxLength={80}
+              value={whatsappPhone}
+              onChange={(e) => setWhatsappPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              className="mt-1 block w-full rounded-[--radius-sm] border bg-sunk px-3 py-2 text-sm text-ink outline-none focus:border-line-strong"
+            />
+            <span className="mt-1 block">Include country code. Owners and managers manage numbers; team leads can edit their own.</span>
+          </label>
+          <div className="flex items-start gap-2 pt-5">
             <select
               value={role}
+              aria-label="Member role"
               onChange={(e) => setRole(e.target.value as AppRole)}
               className="flex-1 rounded-[--radius-sm] border bg-sunk px-2 py-2 text-sm outline-none focus:border-line-strong"
             >
@@ -145,9 +164,9 @@ from the Team page after your first sign-in.`}
             </button>
           </div>
 
-          <p className="text-xs text-soft sm:col-span-3">{ROLE_DESCRIPTIONS[role]}</p>
+          <p className="text-xs text-soft sm:col-span-2">{ROLE_DESCRIPTIONS[role]}</p>
 
-          {error && <p className="text-sm text-stop sm:col-span-3">{error}</p>}
+          {error && <p role="alert" className="text-sm text-stop sm:col-span-2">{error}</p>}
         </form>
       )}
     </div>

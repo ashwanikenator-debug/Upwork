@@ -20,6 +20,7 @@ export function MemberActions({
   userId,
   fullName,
   email,
+  whatsappPhone,
   isActive,
   canDelete,
   isSelf,
@@ -27,12 +28,14 @@ export function MemberActions({
   userId: string
   fullName: string | null
   email: string
+  whatsappPhone: string | null
   isActive: boolean
   canDelete: boolean
   isSelf: boolean
 }) {
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(fullName ?? '')
+  const [phone, setPhone] = useState(whatsappPhone ?? '')
   const [confirming, setConfirming] = useState<'deactivate' | 'delete' | null>(null)
   const [password, setPassword] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -81,16 +84,32 @@ export function MemberActions({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          run(() => updateMember(userId, name))
+          run(() => updateMember(userId, name, phone))
         }}
         className="flex flex-wrap items-center gap-1.5"
       >
         <input
+          aria-label="Full name"
+          required
+          maxLength={120}
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="rounded border bg-sunk px-2 py-1 text-xs outline-none focus:border-line-strong"
           autoFocus
         />
+        <label className="w-full text-xs text-soft">
+          WhatsApp number (optional)
+          <input
+            type="tel"
+            autoComplete="tel"
+            maxLength={80}
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+91 98765 43210"
+            className="mt-1 block w-full rounded border bg-sunk px-2 py-1 text-xs text-ink outline-none focus:border-line-strong"
+          />
+          Include country code. Clear to remove the number.
+        </label>
         <button
           type="submit"
           disabled={pending}
@@ -103,6 +122,7 @@ export function MemberActions({
           onClick={() => {
             setEditing(false)
             setName(fullName ?? '')
+            setPhone(whatsappPhone ?? '')
           }}
           className="rounded border px-2 py-1 text-xs"
         >
@@ -148,10 +168,15 @@ export function MemberActions({
     <div className="flex flex-wrap items-center gap-1.5 text-xs">
       <button
         type="button"
-        onClick={() => setEditing(true)}
+        onClick={() => {
+          setName(fullName ?? '')
+          setPhone(whatsappPhone ?? '')
+          setMessage(null)
+          setEditing(true)
+        }}
         className="rounded border px-2 py-1 hover:bg-sunk"
       >
-        Rename
+        Edit details
       </button>
 
       <button

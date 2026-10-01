@@ -457,6 +457,61 @@ end $$;
 reset role;
 set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 
+-- ---------------------------------------------------- private WhatsApp contacts
+select public.save_member_details('55555555-5555-5555-5555-555555555555', null,
+  '+919876543210', '33333333-3333-3333-3333-333333333333');
+select pg_temp.check('phone addition is audited with masked digits',
+  (select payload->>'after' from public.activity_log where action='team.whatsapp_updated' order by id desc limit 1), '***3210');
+select pg_temp.check('phone audit records the actor',
+  (select actor_id::text from public.activity_log where action='team.whatsapp_updated' order by id desc limit 1),
+  '33333333-3333-3333-3333-333333333333');
+select public.save_member_details('44444444-4444-4444-4444-444444444444', null,
+  '+12125550123', '44444444-4444-4444-4444-444444444444');
+do $$ begin
+  perform public.save_member_details('55555555-5555-5555-5555-555555555555', 'Must not persist',
+    'invalid', '11111111-1111-1111-1111-111111111111');
+  raise exception 'FAIL invalid phone accepted';
+exception when check_violation then raise notice 'PASS invalid number rejected atomically'; end $$;
+select pg_temp.check('failed save rolls back name change',
+  (select full_name from public.app_users where id='55555555-5555-5555-5555-555555555555'), 'Em Member');
+do $$ begin
+  perform public.save_member_details('55555555-5555-5555-5555-555555555555', null,
+    '+12125550124', '44444444-4444-4444-4444-444444444444');
+  raise exception 'FAIL lead changed another member';
+exception when insufficient_privilege then raise notice 'PASS lead cannot edit another member'; end $$;
+do $$ begin
+  perform public.save_member_details('44444444-4444-4444-4444-444444444444', null,
+    '+12125550124', '44444444-4444-4444-4444-444444444444', 'owner');
+  raise exception 'FAIL lead promoted self';
+exception when insufficient_privilege then raise notice 'PASS lead cannot promote self'; end $$;
+set role authenticated;
+set request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
+select pg_temp.check('manager sees all contact numbers', (select count(*) from public.member_contacts), 2::bigint);
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select pg_temp.check('owner sees all contact numbers', (select count(*) from public.member_contacts), 2::bigint);
+set request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
+select pg_temp.check('lead sees only own contact number', (select count(*) from public.member_contacts), 1::bigint);
+set request.jwt.claim.sub = '55555555-5555-5555-5555-555555555555';
+select pg_temp.check('member cannot read private numbers', (select count(*) from public.member_contacts), 0::bigint);
+do $$ begin
+  perform public.save_member_details(auth.uid(), null, '+12125550124', auth.uid());
+  raise exception 'FAIL browser could call service-only member RPC';
+exception when insufficient_privilege then raise notice 'PASS member RPC blocked from browser'; end $$;
+do $$ begin
+  insert into public.member_contacts(user_id, whatsapp_phone) values (auth.uid(), '+12125550124');
+  raise exception 'FAIL browser could write phone without audit';
+exception when insufficient_privilege then raise notice 'PASS direct unaudited contact write blocked'; end $$;
+reset role;
+select public.save_member_details('44444444-4444-4444-4444-444444444444', null,
+  '+12125550125', '44444444-4444-4444-4444-444444444444');
+select pg_temp.check('phone replacement audited',
+  (select payload->>'change' from public.activity_log where action='team.whatsapp_updated' order by id desc limit 1), 'changed');
+select public.save_member_details('44444444-4444-4444-4444-444444444444', null,
+  null, '44444444-4444-4444-4444-444444444444');
+select pg_temp.check('phone removal audited',
+  (select payload->>'change' from public.activity_log where action='team.whatsapp_updated' order by id desc limit 1), 'removed');
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+
 update public.up_rooms set fetched_at = now() - interval '30 hours' where room_id='room_free';
 select pg_temp.check('expire_upwork_mirror drops rows past the 24h ToS ceiling',
   (select deleted from public.expire_upwork_mirror() where table_name='up_rooms'), 1::bigint);

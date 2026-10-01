@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { AppShell } from '@/components/app-shell'
 import { ChangePassword } from '@/components/change-password'
 import { PageHead, Panel } from '@/components/ui'
@@ -35,6 +36,9 @@ export default async function AccountPage() {
           <p className="mt-3 text-xs text-faint">
             Your name and role are set by an owner from the Team page.
           </p>
+          {['owner', 'manager', 'team_lead'].includes(user.role) && (
+            <Link href="/team" className="mt-3 inline-block text-sm underline underline-offset-2">Manage WhatsApp number</Link>
+          )}
         </Panel>
 
         <Panel title="Change password" hint="Takes effect immediately.">

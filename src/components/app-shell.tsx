@@ -104,6 +104,7 @@ export function AppShell({
         <nav className="flex-1 overflow-y-auto px-2 py-2">
           <NavGroup label="Work" items={WORK} user={user} />
           <NavGroup label="Manage" items={MANAGE} user={user} />
+          {user.role === 'team_lead' && <NavGroup label="Account" items={[{ href: '/team', label: 'My contact number' }]} user={user} />}
         </nav>
 
         <div className="border-t border-line p-3">
