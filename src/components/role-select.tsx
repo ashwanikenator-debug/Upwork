@@ -29,6 +29,7 @@ export function RoleSelect({ userId, role }: { userId: string; role: AppRole }) 
   return (
     <div>
       <select
+        aria-label="Portal role"
         value={current}
         disabled={pending}
         onChange={(e) => onChange(e.target.value as AppRole)}

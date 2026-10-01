@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
+import { buttonClass, inputClass } from './ui'
 
 import {
   deactivateMember,
@@ -24,6 +25,8 @@ export function MemberActions({
   isActive,
   canDelete,
   isSelf,
+  mode = 'all',
+  onProtectedChange,
 }: {
   userId: string
   fullName: string | null
@@ -32,8 +35,10 @@ export function MemberActions({
   isActive: boolean
   canDelete: boolean
   isSelf: boolean
+  mode?: 'all' | 'details' | 'security'
+  onProtectedChange?: (value: boolean) => void
 }) {
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(mode === 'details')
   const [name, setName] = useState(fullName ?? '')
   const [phone, setPhone] = useState(whatsappPhone ?? '+91 ')
   const [confirming, setConfirming] = useState<'deactivate' | 'delete' | null>(null)
@@ -41,6 +46,10 @@ export function MemberActions({
   const [message, setMessage] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [pending, startTransition] = useTransition()
+  useEffect(() => {
+    onProtectedChange?.(pending || Boolean(password))
+    return () => onProtectedChange?.(false)
+  }, [pending, password, onProtectedChange])
 
   function run(fn: () => Promise<{ error?: string; ok?: boolean; notice?: string } | void>) {
     setMessage(null)
@@ -86,17 +95,19 @@ export function MemberActions({
           e.preventDefault()
           run(() => updateMember(userId, name, phone))
         }}
-        className="flex flex-wrap items-center gap-1.5"
+        className="grid gap-3"
       >
+        <label className="text-xs text-soft">Full name
         <input
           aria-label="Full name"
           required
           maxLength={120}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="rounded border bg-sunk px-2 py-1 text-xs outline-none focus:border-line-strong"
-          autoFocus
+          className={inputClass('mt-1 !rounded-lg')}
+          disabled={pending}
         />
+        </label>
         <label className="w-full text-xs text-soft">
           WhatsApp number (optional)
           <input
@@ -106,28 +117,30 @@ export function MemberActions({
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="+91 98765 43210"
-            className="mt-1 block w-full rounded border bg-sunk px-2 py-1 text-xs text-ink outline-none focus:border-line-strong"
+            className={inputClass('my-1 !rounded-lg')}
+            disabled={pending}
           />
           +91 is prefilled for India. Change the prefix for another country. Clear to remove the number.
         </label>
-        <button
+        <div className="flex gap-2"><button
           type="submit"
           disabled={pending}
-          className="rounded bg-action px-2 py-1 text-xs font-medium text-action-ink disabled:opacity-50"
+          className={buttonClass('primary','sm')}
         >
-          Save
+          {pending ? 'Saving…' : 'Save details'}
         </button>
         <button
           type="button"
+          disabled={pending}
           onClick={() => {
             setEditing(false)
             setName(fullName ?? '')
             setPhone(whatsappPhone ?? '+91 ')
           }}
-          className="rounded border px-2 py-1 text-xs"
+          className={buttonClass('quiet','sm')}
         >
           Cancel
-        </button>
+        </button></div>
         {message && failed && <span className="text-xs text-stop">{message}</span>}
       </form>
     )
@@ -166,7 +179,7 @@ export function MemberActions({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs">
-      <button
+      {mode !== 'security' && <button
         type="button"
         onClick={() => {
           setName(fullName ?? '')
@@ -177,9 +190,9 @@ export function MemberActions({
         className="rounded border px-2 py-1 hover:bg-sunk"
       >
         Edit details
-      </button>
+      </button>}
 
-      <button
+      {mode !== 'details' && <><button
         type="button"
         disabled={pending}
         onClick={() =>
@@ -229,6 +242,7 @@ export function MemberActions({
         </button>
       )}
 
+      </>}
       {message && (
         <span className={failed ? 'text-stop' : 'text-soft'}>{message}</span>
       )}
