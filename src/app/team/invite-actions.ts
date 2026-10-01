@@ -11,12 +11,7 @@ import { logActivity } from '@/lib/activity'
 import type { AppRole } from '@/lib/database.types'
 import { normalizeWhatsAppPhone } from '@/lib/phone'
 
-const inviteSchema = z.object({
-  email: z.email('That does not look like an email address'),
-  fullName: z.string().trim().min(1, 'Name is required').max(120),
-  role: z.enum(['owner', 'manager', 'team_lead', 'team_member', 'bidder']),
-  whatsappPhone: z.string().max(80).optional().default(''),
-})
+import { inviteSchema } from '@/lib/member-invites'
 
 /**
  * Creates a portal account. Self-hosted GoTrue runs with signup disabled, so

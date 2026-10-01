@@ -1,174 +1,116 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-
+import { useRef, useState, useTransition } from 'react'
 import { inviteMember } from '@/app/team/invite-actions'
 import type { AppRole } from '@/lib/database.types'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
+import { MAX_INVITE_ROWS, pendingInviteRows, runInviteRows, validateInviteRows, type InviteRow } from '@/lib/member-invites'
+import { buttonClass, inputClass } from './ui'
+
+const newRow = (id: string): InviteRow => ({ id, email: '', fullName: '', whatsappPhone: '', role: 'team_member' })
 
 export function InviteMember({ canCreateOwner }: { canCreateOwner: boolean }) {
   const [open, setOpen] = useState(false)
-  const [email, setEmail] = useState('')
-  const [fullName, setFullName] = useState('')
-  const [whatsappPhone, setWhatsappPhone] = useState('')
-  const [role, setRole] = useState<AppRole>('team_member')
-  const [error, setError] = useState<string | null>(null)
-  const [created, setCreated] = useState<{ email: string; tempPassword: string; notice?: string } | null>(null)
+  const [rows, setRows] = useState<InviteRow[]>([newRow('first')])
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [current, setCurrent] = useState<string | null>(null)
+  const [confirmClose, setConfirmClose] = useState(false)
+  const [copyStatus, setCopyStatus] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
-
+  const submitting = useRef(false)
   const roles: AppRole[] = canCreateOwner
     ? ['team_member', 'team_lead', 'bidder', 'manager', 'owner']
     : ['team_member', 'team_lead', 'bidder', 'manager']
+  const remaining = pendingInviteRows(rows)
+  const created = rows.filter((r) => r.result?.kind === 'created').length
 
+  function edit(id: string, patch: Partial<InviteRow>) {
+    setRows((items) => items.map((row) => row.id === id ? { ...row, ...patch, result: undefined } : row))
+    setErrors((previous) => ({ ...previous, [id]: '' }))
+  }
+  function close() {
+    setOpen(false)
+    setRows([newRow('first')])
+    setErrors({})
+    setCopyStatus({})
+    setConfirmClose(false)
+  }
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError(null)
-
+    if (submitting.current || confirmClose || !remaining.length) return
+    const validation = validateInviteRows(rows, canCreateOwner)
+    setErrors(validation)
+    if (Object.keys(validation).length) return
+    submitting.current = true
     startTransition(async () => {
-      const result = await inviteMember({ email, fullName, role, whatsappPhone })
-      if (result?.error) {
-        setError(result.error)
-        return
-      }
-      if (result?.ok && result.tempPassword) {
-        setCreated({ email: result.email!, tempPassword: result.tempPassword, notice: result.notice })
-        setEmail('')
-        setFullName('')
-        setWhatsappPhone('')
-        setRole('team_member')
-      }
+      try {
+        await runInviteRows(rows, inviteMember, (id, result) => {
+          setRows((items) => items.map((row) => row.id === id ? { ...row, result } : row))
+        }, setCurrent)
+      } finally { submitting.current = false; setCurrent(null) }
     })
   }
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="rounded-[--radius-sm] bg-action px-3.5 py-2 text-sm font-medium text-action-ink"
-      >
-        Add member
-      </button>
-    )
-  }
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className={buttonClass('primary')}>Add members</button>
 
-  return (
-    <div className="rounded-[--radius] border bg-surface p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Add a member</h2>
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(false)
-            setCreated(null)
-          }}
-          className="text-sm text-soft hover:text-ink"
-        >
-          Close
-        </button>
-      </div>
-
-      {created ? (
-        <div className="mt-4 rounded-[--radius-sm] bg-ok/10 p-4">
-          <p className="text-sm text-ok">Account created for {created.email}.</p>
-          {created.notice && <p role="alert" className="mt-2 text-sm text-stop">{created.notice}</p>}
-          <p className="mt-2 text-xs text-soft">
-            Send them this. The password is shown once and never stored in readable form. They do
-            not need an Upwork login of their own — the portal holds the agency&apos;s profiles.
-          </p>
-
-          <pre className="code mt-2 whitespace-pre-wrap rounded bg-sunk px-3 py-2 text-xs">
-{`Portal: ${typeof window === 'undefined' ? '' : window.location.origin}
-Email:    ${created.email}
-Password: ${created.tempPassword}
-
-Sign in and you're ready — the conversations you have been
-given access to are already there. Change your password
-from the Team page after your first sign-in.`}
-          </pre>
-
-          <button
-            type="button"
-            onClick={() =>
-              navigator.clipboard?.writeText(
-                `Portal: ${window.location.origin}\nEmail: ${created.email}\n` +
-                  `Password: ${created.tempPassword}\n\n` +
-                  `Sign in and you're ready — the conversations you have been given ` +
-                  `access to are already there.`,
-              )
-            }
-            className="mt-2 rounded-[--radius-sm] border px-3 py-1.5 text-xs hover:bg-sunk"
-          >
-            Copy handoff message
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCreated(null)}
-            className="ml-2 mt-2 text-sm text-ink underline underline-offset-2"
-          >
-            Add another
-          </button>
-        </div>
-      ) : (
-        <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">
-          <input
-            required
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="Full name"
-            aria-label="Full name"
-            className="rounded-[--radius-sm] border bg-sunk px-3 py-2 text-sm outline-none focus:border-line-strong"
-          />
-          <input
-            required
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="email@your-agency.com"
-            aria-label="Email address"
-            className="rounded-[--radius-sm] border bg-sunk px-3 py-2 text-sm outline-none focus:border-line-strong"
-          />
-          <label className="text-xs text-soft">
-            WhatsApp number (optional)
-            <input
-              type="tel"
-              autoComplete="tel"
-              maxLength={80}
-              value={whatsappPhone}
-              onChange={(e) => setWhatsappPhone(e.target.value)}
-              placeholder="+91 98765 43210"
-              className="mt-1 block w-full rounded-[--radius-sm] border bg-sunk px-3 py-2 text-sm text-ink outline-none focus:border-line-strong"
-            />
-            <span className="mt-1 block">Include country code. Owners and managers manage numbers; team leads can edit their own.</span>
-          </label>
-          <div className="flex items-start gap-2 pt-5">
-            <select
-              value={role}
-              aria-label="Member role"
-              onChange={(e) => setRole(e.target.value as AppRole)}
-              className="flex-1 rounded-[--radius-sm] border bg-sunk px-2 py-2 text-sm outline-none focus:border-line-strong"
-            >
-              {roles.map((r) => (
-                <option key={r} value={r} title={ROLE_DESCRIPTIONS[r]}>
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              disabled={pending}
-              className="rounded-[--radius-sm] bg-action px-3.5 py-2 text-sm font-medium text-action-ink disabled:opacity-50"
-            >
-              {pending ? '…' : 'Create'}
-            </button>
-          </div>
-
-          <p className="text-xs text-soft sm:col-span-2">{ROLE_DESCRIPTIONS[role]}</p>
-
-          {error && <p role="alert" className="text-sm text-stop sm:col-span-2">{error}</p>}
-        </form>
-      )}
+  return <section className="min-w-0 rounded-[--radius] border bg-surface p-4 sm:p-5">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-semibold">Add members</h2>
+      <button type="button" disabled={pending} onClick={() => {
+        if (rows.some((r) => r.result || r.fullName || r.email || r.whatsappPhone)) setConfirmClose(true)
+        else close()
+      }} className={buttonClass('quiet', 'sm')}>Close</button>
     </div>
-  )
+    <p className="mt-2 text-xs text-soft">Use Add more for another person, then Create members once. Up to {MAX_INVITE_ROWS} people per batch. Each account gets its own password and Activity entry.</p>
+    {confirmClose && <div role="alert" className="mt-3 rounded border border-warn p-3 text-sm">
+      Closing clears the entered details and any one-time passwords shown here. Copy each password privately to the correct person first. Created accounts will remain.
+      <div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={close} className={buttonClass('danger', 'sm')}>Clear form and close</button><button type="button" onClick={() => setConfirmClose(false)} className={buttonClass('quiet', 'sm')}>Keep open</button></div>
+    </div>}
+    <form onSubmit={submit} noValidate className="mt-4 space-y-3">
+      {rows.map((row, index) => {
+        const done = row.result?.kind === 'created'
+        const locked = pending || done || row.result?.kind === 'uncertain'
+        return <div key={row.id} className="min-w-0 rounded border bg-sunk/30 p-3">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">Member {index + 1}{done ? ' · Created' : current === row.id ? ' · Creating…' : ''}</h3>
+            {!done && row.result?.kind !== 'uncertain' && rows.length > 1 && <button type="button" disabled={pending} onClick={() => {
+              setRows((items) => items.filter((r) => r.id !== row.id))
+              setErrors({})
+            }} className={buttonClass('quiet', 'sm')} aria-label={`Remove member ${index + 1}`}>Remove</button>}
+          </div>
+          <fieldset disabled={locked} className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4 disabled:opacity-70">
+            <label className="min-w-0 text-xs text-soft">Full name<input required maxLength={120} value={row.fullName} onChange={(e) => edit(row.id, { fullName: e.target.value })} className={inputClass('mt-1 min-w-0')} /></label>
+            <label className="min-w-0 text-xs text-soft">Email<input required type="email" value={row.email} onChange={(e) => edit(row.id, { email: e.target.value })} className={inputClass('mt-1 min-w-0')} /></label>
+            <label className="min-w-0 text-xs text-soft">WhatsApp (optional)<input type="tel" maxLength={80} value={row.whatsappPhone} onChange={(e) => edit(row.id, { whatsappPhone: e.target.value })} placeholder="+91 98765 43210" className={inputClass('mt-1 min-w-0')} /></label>
+            <label className="min-w-0 text-xs text-soft">Role<select value={row.role} onChange={(e) => edit(row.id, { role: e.target.value as AppRole })} className={inputClass('mt-1 min-w-0')}>{roles.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}</select></label>
+          </fieldset>
+          <p className="mt-2 text-xs text-soft">{ROLE_DESCRIPTIONS[row.role]}</p>
+          {(errors[row.id] || (row.result && row.result.kind !== 'created' && row.result.error)) && <p role="alert" className="mt-2 text-sm text-stop">{errors[row.id] || (row.result?.kind !== 'created' && row.result?.error)}</p>}
+          {row.result?.kind === 'created' && <div className="mt-3 rounded bg-ok/10 p-3">
+            {row.result.notice && <p role="alert" className="mb-2 text-sm text-stop">{row.result.notice}</p>}
+            <p className="break-all text-sm font-medium">Created: {row.result.email}</p>
+            <p className="mt-1 text-xs text-soft">One-time password—copy before leaving. Share only with this member; change it under Account after sign-in. Project/chat access is assigned separately.</p>
+            <code className="mt-2 block break-all rounded bg-surface p-2 text-sm">{row.result.tempPassword}</code>
+            <button type="button" className={`${buttonClass('quiet', 'sm')} mt-2`} onClick={async () => {
+              if (row.result?.kind !== 'created') return
+              try {
+                await navigator.clipboard.writeText(`Portal: ${window.location.origin}\nEmail: ${row.result.email}\nPassword: ${row.result.tempPassword}\n\nChange your password under Account after sign-in. Your assigned project chats will appear in Inbox.`)
+                setCopyStatus((s) => ({ ...s, [row.id]: 'Copied. Share privately with this member only.' }))
+              } catch { setCopyStatus((s) => ({ ...s, [row.id]: 'Copy unavailable. Select and copy the password manually.' })) }
+            }}>Copy login details</button>
+            {copyStatus[row.id] && <p role="status" className="mt-1 text-xs text-soft">{copyStatus[row.id]}</p>}
+          </div>}
+        </div>
+      })}
+      <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+        <button type="button" disabled={pending || rows.length >= MAX_INVITE_ROWS} onClick={() => {
+          setRows((items) => items.length < MAX_INVITE_ROWS ? [...items, newRow(crypto.randomUUID())] : items)
+          setConfirmClose(false)
+        }} className={buttonClass()}>+ Add more</button>
+        <button type="submit" disabled={pending || !remaining.length || confirmClose} className={buttonClass('primary')}>{pending ? 'Creating members…' : `Create ${remaining.length} member${remaining.length === 1 ? '' : 's'}`}</button>
+        <p role="status" aria-live="polite" className="text-xs text-soft">{created} created · {remaining.length} remaining</p>
+      </div>
+      <p className="text-xs text-faint">WhatsApp numbers need a country code. Successful rows are skipped on retry. Keep this page open until creation finishes and you have copied the login details.</p>
+    </form>
+  </section>
 }
