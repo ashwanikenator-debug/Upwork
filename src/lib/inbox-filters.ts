@@ -22,7 +22,7 @@ export type InboxView = 'waiting' | 'unread' | 'mine' | 'all'
  * anyone acts on, and four numbers in a row is what made this strip unreadable.
  */
 export const INBOX_VIEWS: { key: InboxView; label: string; countable: boolean }[] = [
-  { key: 'waiting', label: 'Needs reply', countable: true },
+  { key: 'waiting', label: 'Pending replies', countable: true },
   { key: 'unread', label: 'Unread', countable: true },
   { key: 'all', label: 'All', countable: false },
 ]

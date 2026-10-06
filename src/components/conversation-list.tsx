@@ -152,7 +152,7 @@ function ConversationTools({ data }: { data: InboxData }) {
     <div className="shrink-0 border-b border-line bg-surface px-2 py-2">
       <form action="/inbox" method="get" className="flex items-center gap-1.5">
         {/* Client search is across the complete active + paused estate, not just
-            the default Needs reply tab. Advanced filters remain intact. */}
+            the default Pending replies tab. Advanced filters remain intact. */}
         <input type="hidden" name="view" value="all" />
         {filters.profile && <input type="hidden" name="profile" value={filters.profile} />}
         {filters.user && <input type="hidden" name="user" value={filters.user} />}

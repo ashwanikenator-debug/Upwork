@@ -2,11 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  INBOX_VIEWS,
   inboxHref,
   parseContractStatus,
   parseQuery,
   type InboxFilters,
 } from './inbox-filters.ts'
+
+test('Pending replies retains the waiting filter and its count', () => {
+  assert.deepEqual(INBOX_VIEWS.find((view) => view.key === 'waiting'), {
+    key: 'waiting', label: 'Pending replies', countable: true,
+  })
+})
 
 const BASE: InboxFilters = {
   profile: null,
