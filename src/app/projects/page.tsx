@@ -6,6 +6,7 @@ import { requireCapability } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { buildWorkloadProjects } from '@/lib/workload'
 import { attachProjectProfiles } from '@/lib/project-profiles'
+import { attachProjectClients } from '@/lib/project-clients'
 
 async function allRows<T>(query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
   const rows: T[] = []
@@ -43,6 +44,6 @@ export default async function ProjectsPage() {
     <PageHead title="Projects" meta="Assign an active or paused contract once; its linked client chats follow automatically. Changes are recorded in Activity.">
       <Link href="/workload" className={buttonClass()}>Team workload</Link>
     </PageHead>
-    <ProjectAssignments projects={attachProjectProfiles(projects, contracts, roomLinks, profiles)} profiles={profiles} members={members.sort((a,b) => (a.full_name ?? '').localeCompare(b.full_name ?? ''))} explicitIds={ownership.map((a) => a.contract_id)} reporting={reporting} viewer={{ id: user.id, role: user.role }} />
+    <ProjectAssignments projects={attachProjectClients(attachProjectProfiles(projects, contracts, roomLinks, profiles), rooms)} profiles={profiles} members={members.sort((a,b) => (a.full_name ?? '').localeCompare(b.full_name ?? ''))} explicitIds={ownership.map((a) => a.contract_id)} reporting={reporting} viewer={{ id: user.id, role: user.role }} />
   </AppShell>
 }

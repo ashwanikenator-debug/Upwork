@@ -6,11 +6,12 @@ import { assignProject, delegateProject } from '@/app/projects/actions'
 import type { WorkloadMember, WorkloadSetting } from '@/lib/workload'
 import { managerTeam } from '@/lib/reporting'
 import type { ProfiledProject, ProjectProfile } from '@/lib/project-profiles'
+import { matchesProjectSearch, projectClientLabel, type ProjectWithClients } from '@/lib/project-clients'
 import { ROLE_LABELS } from '@/lib/permissions'
 import { Badge, buttonClass, inputClass } from './ui'
 
 export function ProjectAssignments({ projects, members, explicitIds, profiles, reporting, viewer }: {
-  projects: ProfiledProject[]; members: WorkloadMember[]; explicitIds: string[]; profiles: ProjectProfile[]
+  projects: ProjectWithClients<ProfiledProject>[]; members: WorkloadMember[]; explicitIds: string[]; profiles: ProjectProfile[]
   reporting: WorkloadSetting[]; viewer: { id: string; role: string }
 }) {
   const [query, setQuery] = useState('')
@@ -20,7 +21,7 @@ export function ProjectAssignments({ projects, members, explicitIds, profiles, r
   const visible = projects.filter((p) => (!status || p.status === status) &&
     (!profile || (profile === 'unlinked' ? p.profileIds.length === 0 : p.profileIds.includes(profile))) &&
     (!assignee || (assignee === 'unassigned' ? p.memberIds.length === 0 : p.memberIds.includes(assignee) || p.managerId === assignee)) &&
-    `${p.title ?? ''} ${p.client_name ?? ''} ${p.contract_id}`.toLowerCase().includes(query.toLowerCase().trim()))
+    matchesProjectSearch(p, query))
   return <>
     <div className="my-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <label className="text-xs text-soft">Upwork profile<select value={profile} onChange={(e) => setProfile(e.target.value)} className={inputClass('mt-1')}><option value="">All profiles</option>{profiles.map((p) => <option value={p.id} key={p.id}>{p.label} ({projects.filter((project) => project.profileIds.includes(p.id) && (!status || project.status === status)).length})</option>)}<option value="unlinked">Profile not linked</option></select></label>
@@ -35,7 +36,7 @@ export function ProjectAssignments({ projects, members, explicitIds, profiles, r
   </>
 }
 
-function ProjectRow({ project: p, members, explicit, profiles, reporting, viewer }: { project: ProfiledProject; members: WorkloadMember[]; explicit: boolean; profiles: ProjectProfile[]; reporting: WorkloadSetting[]; viewer: { id: string; role: string } }) {
+function ProjectRow({ project: p, members, explicit, profiles, reporting, viewer }: { project: ProjectWithClients<ProfiledProject>; members: WorkloadMember[]; explicit: boolean; profiles: ProjectProfile[]; reporting: WorkloadSetting[]; viewer: { id: string; role: string } }) {
   const [selected, setSelected] = useState(p.memberIds.length === 1 ? p.memberIds[0] : '')
   const [pending, start] = useTransition()
   const [message, setMessage] = useState('')
@@ -46,7 +47,8 @@ function ProjectRow({ project: p, members, explicit, profiles, reporting, viewer
   const canDelegate = Boolean(manager?.role === 'manager' && (viewer.role === 'owner' || viewer.id === p.managerId))
   return <div className="rounded-[--radius] border bg-surface p-4">
     <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{p.title || p.contract_id}</h2><Badge tone={p.status === 'ACTIVE' ? 'ok' : 'warn'}>{p.status === 'ACTIVE' ? 'Active' : 'Paused'}</Badge></div>
-    <p className="mt-1 text-sm text-soft">{p.client_name || 'Client name unavailable'} · {p.contract_type || 'Contract'}{p.weekly_hours_limit != null ? ` · ${p.weekly_hours_limit} h/week limit` : ''}</p>
+    <p className="mt-2 text-sm" title={p.clientChats.length ? 'Client name as shown in the linked Upwork conversation' : 'Client/company name from the Upwork contract'}><span className="text-soft">Client: </span><span className="font-semibold">{projectClientLabel(p)}</span></p>
+    <p className="mt-1 text-xs text-soft">{p.clientChats.length > 0 && p.client_name && <>Contract client/company: {p.client_name} · </>}{p.contract_type || 'Contract'}{p.weekly_hours_limit != null ? ` · ${p.weekly_hours_limit} h/week limit` : ''}</p>
     <p className="mt-1 text-xs text-faint">Contract ID: {p.contract_id}</p>
     <Link href={`/workload?project=${encodeURIComponent(p.contract_id)}#projects`} className="mt-2 inline-block text-xs underline">Execution plan · TL confirmation</Link>
     <p className="mt-1 text-xs text-soft">Profile: {p.profileIds.map((id) => profiles.find((profile) => profile.id === id)?.label).filter(Boolean).join(', ') || 'Not linked yet — no unique profile match'}</p>
