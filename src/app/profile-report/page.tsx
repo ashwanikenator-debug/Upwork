@@ -76,7 +76,7 @@ export default async function ProfileReportPage({searchParams}: {searchParams: P
       <p className="mt-4 text-xs text-soft">This is contract metadata, not a client-chat permission. Missing information stays unavailable; it is never guessed.</p>
     </Panel></div>}
     <div id="contracts" className="scroll-mt-4"><Panel title="Clients and contracts" hint="New labels roll forward automatically each week; contract status is unchanged. Counts refer to contracts, not distinct first-time clients.">
-      <form className="mb-4 grid gap-3 sm:grid-cols-4" method="get">
+      <form key={`${profile}:${view}:${search}`} className="mb-4 grid gap-3 sm:grid-cols-4" method="get">
         <label className="text-xs text-soft">Profile<select name="profile" defaultValue={profile} className={inputClass()}><option value="">All profiles</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
         <label className="text-xs text-soft">Show<select name="view" defaultValue={view} className={inputClass()}>{[['','All contracts'],['active','Active'],['paused','Paused'],['this','New this week'],['last','New last week'],['zero','Active · no hours']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label className="text-xs text-soft">Client or project<input name="search" defaultValue={pick('search')} className={inputClass()} placeholder="Search name or contract"/></label><button className={`${buttonClass('primary')} self-end`}>Apply</button>
