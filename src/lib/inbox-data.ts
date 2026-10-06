@@ -19,7 +19,8 @@ import {
 } from '@/lib/inbox-filters'
 import { can } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
-import { waitSortKey, waitState, type WaitState } from '@/lib/wait'
+import { waitState, type WaitState } from '@/lib/wait'
+import { conversationsForView } from '@/lib/inbox-order'
 
 // Re-exported so server callers keep one import site for the whole inbox module.
 export {
@@ -78,7 +79,7 @@ export type InboxRoom = {
 
 export type InboxData = {
   filters: InboxFilters
-  /** In view, sorted longest-wait first. */
+  /** In view: latest message first for All, active/wait priority for triage tabs. */
   rooms: InboxRoom[]
   /** Every room passing the profile/member filters, whatever the tab. */
   scoped: InboxRoom[]
@@ -257,23 +258,7 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     all: scoped.length,
   }
 
-  const inView = scoped.filter((d) => {
-    if (filters.view === 'waiting') return d.wait.awaiting
-    if (filters.view === 'unread') return d.unread > 0
-    if (filters.view === 'mine') return d.mine
-    return true
-  })
-
-  // Longest wait first; answered conversations keep recency order beneath them.
-  const sorted = [...inView].sort((a, b) => {
-    // Active work is the default priority. Paused clients still remain in the
-    // same inbox and still count as waiting; they simply follow active work.
-    const byContract = contractPriority(a.contractStatus) - contractPriority(b.contractStatus)
-    if (byContract !== 0) return byContract
-    const byWait = waitSortKey(a.wait) - waitSortKey(b.wait)
-    if (byWait !== 0) return byWait
-    return (b.latestStoryAt ?? '').localeCompare(a.latestStoryAt ?? '')
-  })
+  const sorted = conversationsForView(scoped, filters.view)
 
   const waiting = scoped.filter((d) => d.wait.awaiting)
   const counts = profileCounts ?? []
@@ -312,10 +297,6 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     truncated: (rooms ?? []).length >= ROOM_FETCH_LIMIT,
     empty: counts.length === 0,
   }
-}
-
-function contractPriority(status: WorkingContractStatus): number {
-  return status === 'ACTIVE' ? 0 : 1
 }
 
 function normaliseSearch(value: string): string {
