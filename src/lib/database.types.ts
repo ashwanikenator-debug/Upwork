@@ -320,6 +320,7 @@ export type ProfileContractCapacityView = {
 }
 
 export type ProfileWeeklyHoursDay = {
+  contract_hours?: Record<string, number> | null
   profile_id: string
   work_date: string
   week_start: string
@@ -463,8 +464,11 @@ export type Database = {
       team_workload_settings: Table<import('./workload').WorkloadSetting>
       portal_notifications: Table<import('./execution').PortalNotification>
       project_assignments: Table<{ contract_id: string; assigned_to: string; assigned_by: string | null; updated_at: string; manager_id: string | null }>
+      project_execution: Table<{ contract_id: string; lead_id: string | null; worker_id: string | null; last_status: string; activation_version: number; confirmed_version: number | null; confirmed_by: string | null; confirmed_at: string | null; weekly_hours: number | null; instructions: string }>
       project_workload_plans: Table<import('./workload').WorkloadPlan>
       app_users: Table<AppUser>
+      profile_report_access: Table<{ user_id: string; granted_by: string | null; granted_at: string }>
+      report_email_outbox: Table<{ id: string; user_id: string; contract_id: string; week_start: string; status: string; created_at: string; sent_at: string | null }>
       upwork_connections: Table<
         UpworkConnection,
         // insert requires the identity + both sealed token triples
@@ -609,6 +613,9 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      set_profile_report_access: { Args: { p_user_id: string; p_enabled: boolean }; Returns: undefined }
+      queue_zero_hours_alert: { Args: { p_profile: string; p_contract: string; p_week: string }; Returns: undefined }
+      report_email_recipient: { Args: { p_contract: string; p_user: string }; Returns: boolean }
       portal_notification_feed: { Args: { p_filter?: string; p_page?: number; p_limit?: number }; Returns: import('./notifications').NotificationFeed }
       mark_all_portal_notifications_read: { Args: { p_through: number }; Returns: undefined }
       execution_dashboard: { Args: Record<string, never>; Returns: import('./execution').ExecutionDashboard }

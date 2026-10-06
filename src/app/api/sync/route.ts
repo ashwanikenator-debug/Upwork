@@ -7,6 +7,7 @@ import { expireMirror, syncAllProfiles } from '@/lib/upwork/sync'
 import { runEndOfDayCheck } from '@/lib/reply-misses'
 import { istHourOf } from '@/lib/holidays'
 import { budgetStatus } from '@/lib/upwork/rate-limiter'
+import { runProfileReportAlerts } from '@/lib/profile-report-alerts'
 
 /**
  * The unattended sync tick.
@@ -51,6 +52,9 @@ export async function POST(request: NextRequest) {
 
     // Enforce the cache ceiling on the same tick; it costs no API calls.
     await expireMirror().catch(() => undefined)
+    await runProfileReportAlerts().catch(async () => {
+      await logActivity({actorId:null,action:'profile_report.alert_check_failed',succeeded:false,error:'Report alert check unavailable; no missing data was treated as zero.'})
+    })
 
     // The end-of-day check, once per night. Fired from the sync tick rather than
     // a second cron so there is one timer to reason about — it costs no Upwork

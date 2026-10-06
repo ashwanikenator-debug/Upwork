@@ -159,6 +159,12 @@ services:
       # policy names proposal spam specifically, so they get their own decision.
       UPWORK_ALLOWED_WRITES: ${UPWORK_ALLOWED_WRITES:-}
       SYNC_SECRET: ${SYNC_SECRET}
+      REPORT_EMAIL_ENABLED: ${REPORT_EMAIL_ENABLED:-false}
+      REPORT_SMTP_HOST: ${REPORT_SMTP_HOST:-}
+      REPORT_SMTP_PORT: ${REPORT_SMTP_PORT:-587}
+      REPORT_SMTP_USER: ${REPORT_SMTP_USER:-}
+      REPORT_SMTP_PASS: ${REPORT_SMTP_PASS:-}
+      REPORT_SMTP_FROM: ${REPORT_SMTP_FROM:-}
       # Secret path segment for the no-login status board at /status/<token>.
       # Optional: unset means the board 404s and does not exist.
       STATUS_BOARD_TOKEN: ${STATUS_BOARD_TOKEN:-}

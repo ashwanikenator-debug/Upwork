@@ -11,7 +11,7 @@ alter table public.portal_notifications add column if not exists href text;
 alter table public.portal_notifications add column if not exists action_required boolean not null default false;
 alter table public.portal_notifications drop constraint if exists portal_notifications_kind_check;
 alter table public.portal_notifications add constraint portal_notifications_kind_check check(kind in
-  ('activated','review_required','plan_confirmed','project_paused','project_assigned','project_removed','project_review','project_plan','team_reporting'));
+  ('activated','review_required','plan_confirmed','project_paused','project_assigned','project_removed','project_review','project_plan','team_reporting','no_hours'));
 create unique index if not exists notification_event_recipient on public.portal_notifications(user_id,event_key);
 create index if not exists notification_recipient_sequence on public.portal_notifications(user_id,sequence_id desc);
 

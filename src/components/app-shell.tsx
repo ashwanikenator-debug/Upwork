@@ -10,6 +10,7 @@ import { buttonClass } from '@/components/ui'
 import { NotificationLink } from '@/components/notification-link'
 import { NotificationProvider } from '@/components/notification-provider'
 import { DesktopNavigation } from '@/components/workspace-layout'
+import { ProfileReportNav } from '@/components/profile-report-nav'
 
 /**
  * A left rail rather than a top bar.
@@ -108,6 +109,7 @@ export function AppShell({
         <nav className="flex-1 overflow-y-auto px-2 py-2">
           <NotificationLink />
           <NavGroup label="Work" items={WORK} user={user} />
+          <ProfileReportNav user={user} />
           <NavGroup label="Manage" items={MANAGE} user={user} />
           {user.role === 'team_lead' && <NavGroup label="Account" items={[{ href: '/team', label: 'My contact number' }]} user={user} />}
         </nav>
@@ -128,7 +130,7 @@ export function AppShell({
       </DesktopNavigation>
 
       <div className="min-w-0 flex-1">
-        <div className="flex h-10 items-center justify-between border-b md:hidden"><NotificationLink />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</div>
+        <div className="flex min-h-10 items-center justify-between border-b md:hidden"><NotificationLink /><ProfileReportNav user={user} />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</div>
         {workspace ? (
           <main
             style={{ height: 'calc(100dvh - 5.75rem - env(safe-area-inset-bottom))' }}

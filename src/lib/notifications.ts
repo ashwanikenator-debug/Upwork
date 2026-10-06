@@ -1,4 +1,4 @@
-export type NotificationKind = 'activated' | 'review_required' | 'plan_confirmed' | 'project_paused' | 'project_assigned' | 'project_removed' | 'project_review' | 'project_plan' | 'team_reporting'
+export type NotificationKind = 'activated' | 'review_required' | 'plan_confirmed' | 'project_paused' | 'project_assigned' | 'project_removed' | 'project_review' | 'project_plan' | 'team_reporting' | 'no_hours'
 export type PortalNotification = {
   id: string; user_id: string; contract_id: string | null; activation_version: number | null
   kind: NotificationKind; created_at: string; read_at: string | null; sequence_id: number

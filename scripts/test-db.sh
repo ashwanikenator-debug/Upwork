@@ -92,6 +92,7 @@ SQL
 echo "→ running tests"
 docker cp "$ROOT/supabase/tests/rls_test.sql" "$CONTAINER:/tmp/t.sql" >/dev/null
 docker cp "$ROOT/supabase/tests/notifications_test.sql" "$CONTAINER:/tmp/n.sql" >/dev/null
+docker cp "$ROOT/supabase/tests/profile_report_test.sql" "$CONTAINER:/tmp/report.sql" >/dev/null
 
 # Run ONCE and keep the status.
 #
@@ -103,7 +104,7 @@ docker cp "$ROOT/supabase/tests/notifications_test.sql" "$CONTAINER:/tmp/n.sql" 
 # success, which is the worst possible combination and hid real failures behind
 # a green-looking log.
 set +e
-docker exec "$CONTAINER" psql -U postgres -q -f /tmp/t.sql -f /tmp/n.sql > /tmp/rls_out.log 2>&1
+docker exec "$CONTAINER" psql -U postgres -q -f /tmp/t.sql -f /tmp/n.sql -f /tmp/report.sql > /tmp/rls_out.log 2>&1
 status=$?
 set -e
 

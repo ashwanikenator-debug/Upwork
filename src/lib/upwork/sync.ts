@@ -15,6 +15,7 @@ import { inferDirection } from './direction'
 import { SELF_IMPOSED } from './limits'
 import { saveProfileMetricsSnapshot } from './profile-performance-sync'
 import { previousIstWeek, roundedHours } from './timesheets'
+import { contractDayHours } from '@/lib/profile-report'
 import {
   UpworkPolicyError,
   type CallPriority,
@@ -493,6 +494,7 @@ async function syncNextLastWeekDay(
       work_date: target.workDate,
       week_start: week.start,
       hours_worked: collected.complete ? hours : null,
+      contract_hours: contractDayHours(contractIds, collected.items, collected.complete),
       report_rows: collected.items.length,
       source_total_count: initial.totalCount,
       is_complete: collected.complete,
