@@ -1,4 +1,5 @@
 import { CorrectDirection } from '@/components/correct-direction'
+import { MessageText } from '@/components/message-text'
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { formatDateTime } from '@/lib/format'
 import { identityStyle } from '@/lib/identity'
@@ -181,7 +182,7 @@ function MessageRow({
         {/* Upwork sends a stand-in body when a message is only files. Rendering
             it says nothing and points the reader off to upwork.com, so the
             attachment speaks for itself instead. */}
-        {text && <p className="whitespace-pre-wrap">{text}</p>}
+        {text && <p className="whitespace-pre-wrap break-words"><MessageText body={text} /></p>}
         {files.length > 0 && <Attachments files={files} spaced={Boolean(text)} />}
         {!text && files.length === 0 && (
           <p className="text-faint">

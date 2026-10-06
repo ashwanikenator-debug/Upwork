@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 
 import { withdrawDraft } from '@/app/inbox/draft-actions'
 import { ApprovalCard } from '@/components/approval-card'
+import { MessageText } from '@/components/message-text'
 import type { OutboundDraft } from '@/lib/database.types'
 
 /**
@@ -58,7 +59,7 @@ export function PendingDrafts({
               </span>
             </div>
 
-            <p className="mt-1 whitespace-pre-wrap text-sm">{draft.body}</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm"><MessageText body={draft.body} /></p>
 
             {draft.note && (
               <p className="mt-1 text-[11px] text-soft">Note: {draft.note}</p>

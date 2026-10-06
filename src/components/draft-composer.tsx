@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 
 import { createDraft } from '@/app/inbox/draft-actions'
+import { MessageEditor } from '@/components/message-editor'
 import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
 
 type Approver = { id: string; name: string }
@@ -91,9 +92,12 @@ export function DraftComposer({
         until they approve it.
       </p>
 
-      <textarea
+      <MessageEditor
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={setBody}
+        disabled={pending}
+        maxLength={MESSAGE_MAX_LENGTH}
+        aria-label="Reply for approval"
         rows={5}
         placeholder="Write the reply exactly as the client should read it…"
         className="mt-3 w-full resize-y rounded-[--radius-sm] bg-sunk px-3 py-2 text-sm outline-none"

@@ -9,6 +9,7 @@ import {
   useAttachments,
 } from '@/components/attachment-picker'
 import { ProfileAvatar } from '@/components/profile-avatar'
+import { MessageEditor } from '@/components/message-editor'
 import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
 
 /**
@@ -160,9 +161,11 @@ export function Composer({
         />
       )}
 
-      <textarea
+      <MessageEditor
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={setBody}
+        disabled={pending}
+        maxLength={limit}
         rows={4}
         aria-label={isNote ? 'Internal note' : 'Reply to the client'}
         placeholder={

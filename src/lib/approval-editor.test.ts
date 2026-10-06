@@ -18,6 +18,7 @@ function editor(fail = false) {
     'react':{useEffect(){},useState(initial:unknown){const i=cursor++;if(i>=state.length)state[i]=initial;return [state[i],(value:unknown)=>{state[i]=value}]},useTransition(){return [false,(callback:()=>Promise<void>)=>{transition=callback()}]}},
     'next/link':{default:'a'},'@/lib/format':{formatDateTime:()=>''},'@/lib/upwork/types':{MESSAGE_MAX_LENGTH:10240},
     '@/app/inbox/draft-actions':{approveDraft:async(...args:unknown[])=>{sent.push(args);return fail?{error:'Test failure'}:{ok:true}},declineDraft:async()=>({ok:true})},
+    '@/components/message-editor':{MessageEditor:'message-editor'}, '@/components/message-text':{MessageText:'message-text'},
   }
   runInNewContext(code,{exports,require:(id:string)=>mocks[id]})
   const props={draftId:'draft',body:'Original draft',note:null,error:null,createdAt:'2026-10-01',authorName:'Member',roomName:'Client',roomTopic:null,roomHref:'/inbox/test'}
@@ -34,8 +35,8 @@ function editor(fail = false) {
   }
   const button=(label:string)=>nodes(render()).find((n)=>n.type==='button'&&text(n.props.children)===label)!
   const click=(label:string)=>(button(label).props.onClick as ()=>void)()
-  const textarea=()=>nodes(render()).find((n)=>n.type==='textarea')!
-  const change=(value:string)=>(textarea().props.onChange as (event:unknown)=>void)({target:{value}})
+  const textarea=()=>nodes(render()).find((n)=>n.type==='message-editor')!
+  const change=(value:string)=>(textarea().props.onChange as (value:string)=>void)(value)
   return {render,nodes,text,button,click,textarea,change,sent,done:()=>transition}
 }
 test('approval editor opens original, previews original and submits edited message only on approval',async()=>{
