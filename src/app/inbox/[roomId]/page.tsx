@@ -12,6 +12,7 @@ import { DraftComposer } from '@/components/draft-composer'
 import { FollowUp } from '@/components/follow-up'
 import { JobPost } from '@/components/job-post'
 import { ConversationList } from '@/components/conversation-list'
+import { InboxWorkspace } from '@/components/workspace-layout'
 import { MessageScroller } from '@/components/message-scroller'
 import { WaitMeter } from '@/components/wait-meter'
 import { WaiveReply } from '@/components/waive-reply'
@@ -314,7 +315,7 @@ export default async function ThreadPage({
 
       {/* Rail · list · thread · context. min-h-0 at every level is what lets the
           inner scrollers actually shrink instead of pushing the page taller. */}
-      <div className="grid h-full min-h-0 lg:grid-cols-[336px_minmax(0,1fr)] xl:grid-cols-[336px_minmax(0,1fr)_320px]">
+      <InboxWorkspace userId={user.id} details>
         <div className="hidden min-h-0 border-r border-line lg:block">
           <ConversationList data={inbox} selectedRoomId={roomId} />
         </div>
@@ -432,7 +433,7 @@ export default async function ThreadPage({
         <aside className="hidden min-h-0 space-y-3 overflow-y-auto border-l border-line bg-surface p-3 xl:block">
           {contextPanels}
         </aside>
-      </div>
+      </InboxWorkspace>
     </AppShell>
   )
 }

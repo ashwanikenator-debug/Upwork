@@ -9,6 +9,7 @@ import { MobileTabs, type MobileTab } from '@/components/mobile-tabs'
 import { buttonClass } from '@/components/ui'
 import { NotificationLink } from '@/components/notification-link'
 import { NotificationProvider } from '@/components/notification-provider'
+import { DesktopNavigation } from '@/components/workspace-layout'
 
 /**
  * A left rail rather than a top bar.
@@ -92,7 +93,7 @@ export function AppShell({
 }) {
   return (
     <NotificationProvider key={user.id} userId={user.id}><div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-[216px] shrink-0 flex-col border-r border-line bg-surface md:flex">
+      <DesktopNavigation userId={user.id}>
         <div className="px-5 py-4">
           <Link href="/" className="block">
             <span className="text-sm font-semibold tracking-tight">Upwork Agency Portal</span>
@@ -124,7 +125,7 @@ export function AppShell({
             </button>
           </form>
         </div>
-      </aside>
+      </DesktopNavigation>
 
       <div className="min-w-0 flex-1">
         <div className="flex h-10 items-center justify-between border-b md:hidden"><NotificationLink />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</div>

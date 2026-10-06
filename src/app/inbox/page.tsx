@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { AppShell } from '@/components/app-shell'
 import { AutoRefresh } from '@/components/auto-refresh'
 import { ConversationList } from '@/components/conversation-list'
+import { InboxWorkspace } from '@/components/workspace-layout'
 import { SyncButton } from '@/components/sync-button'
 import { SyncGapNotice } from '@/components/sync-gap-notice'
 import { WaitMeter } from '@/components/wait-meter'
@@ -94,7 +95,7 @@ export default async function InboxPage({
   return (
     <AppShell user={user} workspace breachedCount={data.breached.length}>
       <AutoRefresh />
-      <div className="grid h-full min-h-0 lg:grid-cols-[336px_minmax(0,1fr)]">
+      <InboxWorkspace userId={user.id}>
         <div className="hidden min-h-0 border-r border-line lg:block">
           <ConversationList data={data} />
         </div>
@@ -106,7 +107,7 @@ export default async function InboxPage({
         <div className="hidden min-h-0 overflow-y-auto lg:block">
           <Triage data={data} user={user} gaps={gaps} followups={followups ?? []} />
         </div>
-      </div>
+      </InboxWorkspace>
     </AppShell>
   )
 }
