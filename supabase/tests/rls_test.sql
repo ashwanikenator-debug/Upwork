@@ -261,13 +261,13 @@ insert into public.room_profiles (room_id, profile_id) values
 select pg_temp.check('a member with no grant cannot reach a room',
   public.has_room_grant('room_ada','44444444-4444-4444-4444-444444444444'), false);
 
--- Grant the lead the whole Gayatri profile.
-insert into public.profile_grants (profile_id, user_id, can_send)
-values ('aaaaaaaa-0000-0000-0000-000000000001','44444444-4444-4444-4444-444444444444', true);
+-- Leads receive individual chats, never whole profiles (0049).
+insert into public.room_grants (room_id, profile_id, user_id, can_send)
+values ('room_ada','aaaaaaaa-0000-0000-0000-000000000001','44444444-4444-4444-4444-444444444444', true);
 
-select pg_temp.check('profile grant reaches that profile''s rooms',
+select pg_temp.check('lead chat grant reaches the selected room',
   public.has_room_grant('room_ada','44444444-4444-4444-4444-444444444444'), true);
-select pg_temp.check('profile grant does NOT reach another profile''s rooms',
+select pg_temp.check('lead chat grant does NOT reach another profile''s rooms',
   public.has_room_grant('room_bo','44444444-4444-4444-4444-444444444444'), false);
 select pg_temp.check('the grant resolves to the right profile',
   (select profile_id::text from public.profiles_for_room('room_ada','44444444-4444-4444-4444-444444444444')),
@@ -342,7 +342,7 @@ begin
 end$$;
 
 -- --------------------------------------------------- member deactivation
--- The lead currently holds a profile grant and a per-chat grant.
+-- The lead currently holds two per-chat grants.
 select pg_temp.check('active member resolves their grants',
   public.has_room_grant('room_ada','44444444-4444-4444-4444-444444444444'), true);
 
@@ -373,11 +373,11 @@ select pg_temp.check('reactivating does NOT restore removed grants',
   public.has_room_grant('room_ada','44444444-4444-4444-4444-444444444444'), false);
 
 -- ------------------------------------------- scoped profile + activity visibility
--- The deactivation block above stripped this lead's grants, so re-grant one
--- profile: the point here is what a member with ONE grant can see.
-insert into public.profile_grants (profile_id, user_id, can_send)
-values ('aaaaaaaa-0000-0000-0000-000000000001','44444444-4444-4444-4444-444444444444', true)
-on conflict (profile_id, user_id) do update set can_send = true;
+-- Re-grant just one chat: its profile label may appear as context, without
+-- granting access to the profile's other clients.
+insert into public.room_grants (room_id, profile_id, user_id, can_send)
+values ('room_ada','aaaaaaaa-0000-0000-0000-000000000001','44444444-4444-4444-4444-444444444444', true)
+on conflict (room_id, user_id) do update set can_send = true;
 
 -- A lead granted one profile must not learn that the others exist.
 set role authenticated;

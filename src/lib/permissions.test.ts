@@ -5,6 +5,7 @@ import {
   ALL_ROLES,
   can,
   capabilitiesFor,
+  canReceiveProfileGrant,
   inboxScope,
   ROLE_LABELS,
   type Capability,
@@ -12,6 +13,13 @@ import {
 import type { AppRole } from './database.types.ts'
 
 const as = (role: AppRole) => ({ role })
+
+test('whole-profile access is only available to owners and managers', () => {
+  for (const role of ALL_ROLES) {
+    assert.equal(canReceiveProfileGrant(role), role === 'owner' || role === 'manager')
+  }
+  assert.equal(canReceiveProfileGrant('unknown'), false)
+})
 
 test('team lead sees ONLY conversations assigned to them', () => {
   assert.equal(inboxScope(as('team_lead')), 'assigned')

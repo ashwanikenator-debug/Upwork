@@ -8,9 +8,8 @@ import { createClient } from '@/lib/supabase/server'
 /**
  * The agency's Upwork profiles, held centrally by the portal.
  *
- * An owner connects each profile once and then grants team members access to
- * the profiles or individual chats they handle. Members never authenticate to
- * Upwork themselves.
+ * Whole-profile grants are reserved for owners and managers. Team leads and
+ * members receive individual project/chat assignments elsewhere.
  */
 export default async function ProfilesPage() {
   const user = await requireCapability('team:manage')
@@ -25,7 +24,7 @@ export default async function ProfilesPage() {
   const [{ data: profiles, error: profilesError }, { data: members }, { data: grants }] =
     await Promise.all([
     supabase.from('v_profiles').select('*').order('label'),
-    supabase.from('app_users').select('id, full_name, email, role').eq('is_active', true),
+    supabase.from('app_users').select('id, full_name, email, role').eq('is_active', true).in('role', ['owner', 'manager']),
     supabase.from('profile_grants').select('profile_id, user_id, can_send'),
   ])
 
@@ -41,9 +40,8 @@ export default async function ProfilesPage() {
     <AppShell user={user}>
       <h1 className="text-2xl font-semibold tracking-tight">Upwork profiles</h1>
       <p className="mt-1 max-w-2xl text-sm text-soft">
-        Every Upwork profile the agency runs, connected once and held by the portal. Grant a member
-        a whole profile, or just the conversations they handle — they sign into the portal and
-        work, without an Upwork login of their own.
+        Whole-profile access is only for owners and managers. Assign individual projects or
+        client chats to team leads and team members from Projects or the conversation itself.
       </p>
 
       <div className="mt-6">

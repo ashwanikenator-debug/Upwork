@@ -91,6 +91,11 @@ export function capabilitiesFor(role: AppRole): readonly Capability[] {
   return ROLE_CAPABILITIES[role] ?? []
 }
 
+/** Whole-profile grants are reserved for management; everyone else is chat-scoped. */
+export function canReceiveProfileGrant(role: string): boolean {
+  return role === 'owner' || role === 'manager'
+}
+
 export type InboxScope = 'all' | 'assigned_or_unassigned' | 'assigned' | 'none'
 
 /**

@@ -4,6 +4,7 @@ import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 
 import { requireCapability } from '@/lib/auth'
+import { canReceiveProfileGrant } from '@/lib/permissions'
 import { logActivity } from '@/lib/activity'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { open, safeEqual, seal, randomToken } from '@/lib/crypto'
@@ -171,13 +172,13 @@ export async function grantProfile(profileId: string, userId: string, canSend: b
 
   const { data: target } = await supabase
     .from('app_users')
-    .select('role')
+    .select('role, is_active')
     .eq('id', userId)
     .maybeSingle()
-  if (target?.role === 'team_member') {
+  if (!target?.is_active || !canReceiveProfileGrant(target.role)) {
     return {
       error:
-        'Team members are thread-only. Assign individual client conversations instead of a whole profile.',
+        'Only active owners and managers can receive a whole profile. Assign individual projects or client chats to team leads and members.',
     }
   }
 

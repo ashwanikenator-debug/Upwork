@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 
 import { ProfileAvatar } from '@/components/profile-avatar'
+import { canReceiveProfileGrant, ROLE_LABELS } from '@/lib/permissions'
 import {
   grantProfile,
   removeProfile,
@@ -37,6 +38,7 @@ export function ProfileCard({
   const [pending, startTransition] = useTransition()
 
   const granted = new Map(grants.map((g) => [g.user_id, g.can_send]))
+  const profileMembers = members.filter((m) => canReceiveProfileGrant(m.role))
 
   function run(fn: () => Promise<{ error?: string; ok?: boolean } | void>) {
     setError(null)
@@ -61,7 +63,7 @@ export function ProfileCard({
         )}
         <span className="ml-auto text-xs text-faint">
           <span className="tabular">{profile.room_count}</span> active or paused ·{' '}
-          <span className="tabular">{profile.member_count}</span> with access
+          <span className="tabular">{profileMembers.filter((m) => granted.has(m.id)).length}</span> owners/managers with access
         </span>
       </div>
 
@@ -73,21 +75,18 @@ export function ProfileCard({
 
       {/* Grants ------------------------------------------------------------ */}
       <div className="mt-4">
-        <p className="text-xs font-medium">Who can use this profile</p>
+        <p className="text-xs font-medium">Owners and managers with profile access</p>
         <ul className="mt-2 space-y-1">
-          {members.map((m) => {
+          {profileMembers.map((m) => {
             const has = granted.has(m.id)
             const canSend = granted.get(m.id) ?? false
-            const threadOnly = m.role === 'team_member'
             return (
               <li key={m.id} className="flex items-center gap-2 text-sm">
                 <span className={has ? '' : 'text-soft'}>{m.full_name || m.email}</span>
-                <span className="text-[11px] text-soft">{m.role}</span>
+                <span className="text-[11px] text-soft">{m.role === 'owner' ? ROLE_LABELS.owner : ROLE_LABELS.manager}</span>
 
                 <span className="ml-auto flex gap-1">
-                  {threadOnly ? (
-                    <span className="text-[11px] text-faint">Assign individual chats only</span>
-                  ) : has ? (
+                  {has ? (
                     <>
                       <button
                         type="button"
