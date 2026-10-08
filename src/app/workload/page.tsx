@@ -2,8 +2,9 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/app-shell'
 import { ExecutionEditor } from '@/components/execution-editor'
+import { TeamProjectOverview } from '@/components/team-project-overview'
+import { teamProjectRows, type OverviewRoom, type OverviewAssignment } from '@/lib/team-project-overview'
 import { HourRecommendation } from '@/components/hour-recommendation'
-import { WorkloadSettingEditor } from '@/components/workload-editors'
 import { Badge, Notice, PageHead, buttonClass } from '@/components/ui'
 import { requireUser, can } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
@@ -20,12 +21,27 @@ export default async function WorkloadPage({ searchParams }: { searchParams: Pro
   const { members, projects } = data as ExecutionDashboard
   const staff = can(user, 'team:manage')
   const assignments: ExecutionAssignment[] = []
+  const overviewRooms: OverviewRoom[] = []
+  const overviewAssignments: OverviewAssignment[] = []
+  let overviewError = false
   if (staff) {
     for (let from = 0; ; from += 500) {
       const result = await db.from('project_assignments').select('contract_id,manager_id').order('contract_id').range(from,from+499)
       if (result.error || !result.data) return <AppShell user={user}><PageHead title="Team execution" /><Notice tone="stop">Could not load complete manager assignments. Refresh to try again.</Notice></AppShell>
       assignments.push(...result.data)
       if (result.data.length < 500) break
+    }
+    for (let from=0;;from+=500) {
+      const result=await db.from('up_rooms').select('room_id,room_name,contract_id,contract_status').in('contract_status',['ACTIVE','PAUSED']).order('room_id').range(from,from+499)
+      if(result.error||!result.data){overviewError=true;break}
+      overviewRooms.push(...result.data)
+      if(result.data.length<500)break
+    }
+    for (let from=0;;from+=500) {
+      const result=await db.from('assignments').select('target_id,assigned_to,lead_id').eq('target_type','room').order('id').range(from,from+499)
+      if(result.error||!result.data){overviewError=true;break}
+      overviewAssignments.push(...result.data)
+      if(result.data.length<500)break
     }
   }
   const managers = staff ? members.filter((m) => m.role === 'manager') : []
@@ -61,7 +77,9 @@ export default async function WorkloadPage({ searchParams }: { searchParams: Pro
       <Link href="/workload?review=1" className="rounded border bg-surface p-4"><p className="text-xs text-soft">TL review pending</p><p className="mt-1 text-3xl font-semibold">{pending.length}</p><p className="text-xs text-soft">Confirm member, hours and instructions</p></Link>
       <Link href="/workload?status=PAUSED" className="rounded border bg-surface p-4"><p className="text-xs text-soft">Paused · no active workload</p><p className="mt-1 text-3xl font-semibold">{projects.filter((p) => p.status === 'PAUSED').length}</p><p className="text-xs text-soft">Resume triggers a new TL review</p></Link>
     </div>
-    <p className="my-4 text-sm text-soft">Each member has a maximum of 50 work hours/week. Client billing limits are separate. Pending reviews mean available capacity is unknown—not zero work.</p>
+    <p className="my-4 text-sm text-soft">Assigned hours are totals, not an assignment limit. Upwork billing limits remain separate. Projects awaiting TL confirmation are shown as planning pending, not zero work.</p>
+    {staff && (overviewError ? <Notice tone="stop">Could not load all chat assignments. Refresh before relying on the project overview.</Notice> : <TeamProjectOverview key={`${filters.lead}:${filters.member}`} rows={teamProjectRows(projects,members,overviewRooms,overviewAssignments)} members={members} initialLead={filters.lead} initialMember={filters.member} />)}
+    <details open={!staff} className="my-4"><summary className="cursor-pointer font-semibold">Team and member hour summaries</summary>
     {staff && managers.length > 0 && <section className="my-5">
       <div className="mb-3 flex items-center justify-between gap-2"><h2 className="font-semibold">Managers · assigned project hours</h2>{managerId && <Link href="/workload" className="text-xs underline">Show all teams</Link>}</div>
       <p className="mb-3 text-xs text-soft">Includes reporting teams and projects where the manager retains responsibility. Each project counts once per manager; shared oversight totals should not be added together.</p>
@@ -99,17 +117,15 @@ export default async function WorkloadPage({ searchParams }: { searchParams: Pro
         return <div key={member.id} className="rounded border bg-surface p-4">
           <Link href={`/workload?member=${member.id}#projects`} className="block"><p className="font-semibold">{member.name}</p>
             <p className="mt-1 text-sm underline">{s.active.length} active projects · {s.paused.length} paused</p>
-            <p className="mt-3 text-lg font-semibold">{s.hours} / {s.capacity} hours confirmed</p>
-            <p className={`text-sm ${s.available == null ? 'text-warn' : 'text-soft'}`}>{s.available == null ? `Planning pending · ${s.pending} reviews${member.unresolved ? ' · some chat links need sync' : ''}` : `${s.available} hours available`}</p>
+            <p className="mt-3 text-lg font-semibold">{s.hours} assigned hours / week</p>
+            <p className={`text-sm ${s.pending || member.unresolved ? 'text-warn' : 'text-soft'}`}>{s.pending || member.unresolved ? `Planning pending · ${s.pending} reviews${member.unresolved ? ' · some chat links need sync' : ''}` : 'All active work hours confirmed · no assignment cap'}</p>
           </Link>
           <p className="mt-2 text-xs text-soft">Team lead: {name(member.leadId)}</p>
-          {staff && <details className="mt-3 border-t pt-2"><summary className="cursor-pointer text-xs">Adjust capacity for leave / other work</summary>
-            <WorkloadSettingEditor member={{id:member.id,full_name:member.name,role:member.role,is_active:true}} setting={{user_id:member.id,lead_id:member.leadId,weekly_capacity:s.capacity}} />
-          </details>}
         </div>
       })}</div>
       {!shownWorkers.length && <p className="rounded border p-4 text-sm text-soft">No team members in this view. Set reporting relationships in Team first.</p>}
     </section>
+    </details>
     <section id="projects" className="scroll-mt-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{filters.project ? 'Selected project' : filters.status === 'PAUSED' ? 'Paused projects' : filters.review === '1' ? 'TL review pending' : 'Active projects'} ({visible.length})</h2>
         <div className="flex gap-3 text-xs"><Link className="underline" href={scopeLink('')}>Active</Link><Link className="underline" href={scopeLink('&status=PAUSED')}>Paused</Link><Link className="underline" href={scopeLink('&review=1')}>Pending review</Link></div>

@@ -123,6 +123,7 @@ export type UpMessage = {
 }
 
 export type Assignment = {
+  lead_id: string | null
   project_contract_id?: string | null
   id: string
   target_type: AssignmentTarget
@@ -619,6 +620,8 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      assign_conversation: { Args: {p_room:string;p_member:string|null;p_actor:string;p_expected:string|null}; Returns:number }
+      chat_assignment_context: { Args:{p_room:string}; Returns:{assignedTo:string|null;leadId:string|null;contractId:string|null;canAssign:boolean;memberIds:string[]}|null }
       can_read_billing: {Args:Record<string,never>;Returns:boolean}
       set_billing_report_access: {Args:{p_user:string;p_enabled:boolean};Returns:undefined}
       recommend_project_hours: { Args: {p_contract:string; p_week:string; p_hours:number; p_reason:string}; Returns:undefined }

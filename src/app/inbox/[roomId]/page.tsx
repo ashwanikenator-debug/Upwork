@@ -101,6 +101,7 @@ export default async function ThreadPage({
     { data: pendingDrafts },
     { data: contract },
     { data: reporting, error: reportingError },
+    { data: routing },
   ] = await Promise.all([
       supabase
         .from('up_messages')
@@ -161,6 +162,7 @@ export default async function ThreadPage({
         .eq('room_id', roomId)
         .maybeSingle(),
       supabase.from('team_workload_settings').select('user_id, lead_id'),
+      supabase.rpc('chat_assignment_context', { p_room: roomId }),
     ])
 
   // One row per MEMBER. The view unions profile and per-chat grants, so someone
@@ -213,9 +215,9 @@ export default async function ThreadPage({
   const canSend =
     can(user, 'inbox:send') && allowedWriteTools().has('send_message') && hasRoomAccess
   const canDraft = can(user, 'inbox:draft')
-  const canAssignThread = can(user, 'inbox:assign') || can(user, 'inbox:assign_team')
+  const canAssignThread = Boolean(routing?.canAssign)
   const assignableMembers =
-    user.role === 'team_lead' ? (members ?? []).filter((m) => m.role === 'team_member' || m.id === assignment?.assigned_to) : (members ?? [])
+    (members ?? []).filter((m) => routing?.memberIds.includes(m.id))
   const participantApprovers = participantList
     .filter((p) => p.can_send && canApproveTeamMemberReply(p.role))
     .map((p) => ({ id: p.user_id, name: p.full_name || p.email }))
@@ -280,12 +282,15 @@ export default async function ThreadPage({
             <FollowUp roomId={roomId} existing={followup ?? null} />
 
             <ThreadSidebar
+              key={`${routing?.assignedTo}:${routing?.leadId}:${routing?.canAssign}`}
               roomId={roomId}
               members={assignableMembers}
-              assignedTo={assignment?.assigned_to ?? null}
+              assignedTo={routing?.assignedTo ?? assignment?.assigned_to ?? null}
+              assignedName={(members ?? []).find(m => m.id === routing?.assignedTo)?.full_name ?? null}
+              isTeamLead={user.role === 'team_lead'}
               currentUserId={user.id}
               canAssign={canAssignThread}
-              projectManaged={Boolean(assignment?.project_contract_id)}
+              projectManaged={Boolean(routing?.contractId)}
               canManageProjects={can(user, 'team:manage')}
               participantIds={participantList.map((p) => p.user_id)}
             />

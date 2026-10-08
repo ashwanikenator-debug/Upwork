@@ -216,66 +216,21 @@ export async function sendReply(
 }
 
 /** Assign a conversation to a teammate. Portal-only; Upwork never sees this. */
-export async function assignRoom(roomId: string, assignedTo: string | null) {
+export async function assignRoom(roomId: string, assignedTo: string | null, expectedAssignee: string | null) {
   const user = await requireUser()
   if (!can(user, 'inbox:assign') && !can(user, 'inbox:assign_team')) {
     return { error: 'Your role cannot assign conversations.' }
   }
 
-  // A lead may route only a conversation they can already see, and only to a
-  // team member. The action uses the service client for the write, so repeat
-  // these checks here rather than trusting what the picker happened to show.
-  if (user.role === 'team_lead') {
-    const memberClient = await createClient()
-    const { data: visibleRoom } = await memberClient
-      .from('up_rooms')
-      .select('room_id')
-      .eq('room_id', roomId)
-      .maybeSingle()
-    if (!visibleRoom) return { error: 'You can assign only conversations visible to you.' }
-
-    if (assignedTo) {
-      const { data: target } = await createAdminClient()
-        .from('app_users')
-        .select('role, is_active')
-        .eq('id', assignedTo)
-        .maybeSingle()
-      if (target?.role !== 'team_member' || !target.is_active) {
-        return { error: 'A team lead can assign conversations only to active team members.' }
-      }
-    }
-  }
-
-  const supabase = createAdminClient()
-
-  if (assignedTo) {
-    const { error } = await supabase
-      .from('assignments')
-      .upsert(
-        { target_type: 'room', target_id: roomId, assigned_to: assignedTo, assigned_by: user.id },
-        { onConflict: 'target_type,target_id' },
-      )
-    if (error) return { error: error.message }
-  } else {
-    const { error } = await supabase
-      .from('assignments')
-      .delete()
-      .eq('target_type', 'room')
-      .eq('target_id', roomId)
-    if (error) return { error: error.message }
-  }
-
-  await logActivity({
-    actorId: user.id,
-    action: assignedTo ? 'inbox.assigned' : 'inbox.unassigned',
-    targetType: 'room',
-    targetId: roomId,
-    payload: { assignedTo },
+  // The transaction re-checks active roles, project responsibility, own-team
+  // membership and the previous assignee. Never bypass the project owner guard.
+  const { data, error } = await createAdminClient().rpc('assign_conversation', {
+    p_room: roomId, p_member: assignedTo, p_actor: user.id, p_expected: expectedAssignee,
   })
-
-  revalidatePath('/inbox')
-  revalidatePath(`/inbox/${roomId}`)
-  return { ok: true }
+  if (error) return { error: error.message || 'Assignment could not be saved. Refresh and try again.' }
+  for (const path of ['/inbox','/projects','/workload','/activity','/notifications']) revalidatePath(path)
+  revalidatePath('/inbox/[roomId]', 'page')
+  return { ok: true, linkedChats: data }
 }
 
 /** A private note on a thread. Never leaves the portal. */

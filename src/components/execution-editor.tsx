@@ -21,7 +21,7 @@ export function ExecutionEditor({ project, members, canConfirm }: { project: Exe
     {canConfirm ? <>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-xs text-soft">Working team member<select required name="worker" defaultValue={members.some((m) => m.id === project.workerId) ? project.workerId! : ''} disabled={pending} className={inputClass('mt-1')}><option value="">Choose your team member</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
-        <label className="text-xs text-soft">Actual work hours / week · not the client billing limit<input required name="hours" type="number" min="0" max="50" step="0.25" defaultValue={project.hours ?? ''} disabled={pending} className={inputClass('mt-1')} /></label>
+        <label className="text-xs text-soft">Assigned work hours / week · not the client billing limit<input required name="hours" type="number" min="0" step="0.25" defaultValue={project.hours ?? ''} disabled={pending} className={inputClass('mt-1')} /></label>
       </div>
       <label className="block text-xs text-soft">Execution instructions<textarea required name="instructions" maxLength={2000} defaultValue={project.instructions} disabled={pending} placeholder="What should the member do on this project?" className={inputClass('mt-1')} /></label>
       <p className="text-xs text-soft">Confirming replaces the working assignee and moves all linked client chats. Manager responsibility stays unchanged. A resumed project needs a fresh confirmation.</p>

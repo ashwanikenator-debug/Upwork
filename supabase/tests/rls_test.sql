@@ -755,11 +755,10 @@ select public.confirm_project_execution('exec_a','55555555-5555-5555-5555-555555
 select pg_temp.check('confirmed workload uses ten hours, not fifty billing hours',public.execution_confirmed_hours('55555555-5555-5555-5555-555555555555'),10::numeric);
 select pg_temp.check('TL confirmation assigns linked chat',(select assigned_to::text from public.assignments where target_id='exec_chat'),'55555555-5555-5555-5555-555555555555');
 select pg_temp.check('manager responsibility remains after TL execution assignment',(select manager_id::text from public.project_assignments where contract_id='exec_a'),'33333333-3333-3333-3333-333333333333');
-do $$ begin
-  perform public.confirm_project_execution('exec_b','55555555-5555-5555-5555-555555555555',41,'More work',1,'44444444-4444-4444-4444-444444444444');
-  raise exception 'FAIL allowed over fifty work hours';
-exception when sqlstate 'P0001' then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'PASS cannot confirm over capacity'; end $$;
-select pg_temp.check('capacity failure leaves second project unassigned',(select count(*) from public.project_assignments where contract_id='exec_b'),0::bigint);
+select public.confirm_project_execution('exec_b','55555555-5555-5555-5555-555555555555',41,'More work',1,'44444444-4444-4444-4444-444444444444');
+select pg_temp.check('over fifty total work hours no longer blocks assignment',public.execution_confirmed_hours('55555555-5555-5555-5555-555555555555'),51::numeric);
+select public.assign_project('exec_b',null,'11111111-1111-1111-1111-111111111111');
+select public.set_execution_lead('exec_b','44444444-4444-4444-4444-444444444444','11111111-1111-1111-1111-111111111111');
 do $$ begin
   perform public.save_execution_capacity('55555555-5555-5555-5555-555555555555',5,'11111111-1111-1111-1111-111111111111');
   raise exception 'FAIL capacity below confirmed work';
