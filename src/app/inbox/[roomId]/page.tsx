@@ -46,6 +46,7 @@ import {
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { Panel } from '@/components/ui'
 import { asWorkingContractStatus } from '@/lib/contract-status'
+import { chatMemberOptionLabel } from '@/lib/chat-member-label'
 
 export default async function ThreadPage({
   params,
@@ -99,6 +100,7 @@ export default async function ThreadPage({
     { data: followup },
     { data: pendingDrafts },
     { data: contract },
+    { data: reporting, error: reportingError },
   ] = await Promise.all([
       supabase
         .from('up_messages')
@@ -158,6 +160,7 @@ export default async function ThreadPage({
         .select('*')
         .eq('room_id', roomId)
         .maybeSingle(),
+      supabase.from('team_workload_settings').select('user_id, lead_id'),
     ])
 
   // One row per MEMBER. The view unions profile and per-chat grants, so someone
@@ -173,6 +176,11 @@ export default async function ThreadPage({
   )
 
   const perChatUsers = new Set((chatGrants ?? []).map((g) => g.user_id))
+  const accessMembers = (members ?? []).map(member => ({
+    ...member,
+    optionLabel: chatMemberOptionLabel(member, members ?? [],
+      can(user, 'inbox:assign') && !reportingError ? reporting ?? [] : null),
+  }))
   const accessGrants = participantList.map((p) => ({
     userId: p.user_id,
     canSend: p.can_send,
@@ -284,7 +292,7 @@ export default async function ThreadPage({
 
             <RoomAccessPanel
               roomId={roomId}
-              members={members ?? []}
+              members={accessMembers}
               profiles={(roomProfiles ?? []).map((p) => ({
                 id: p.profile_id,
                 label: p.profile_label,

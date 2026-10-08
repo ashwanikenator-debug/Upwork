@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 
 import { grantRoom, revokeRoomGrant } from '@/app/profiles/actions'
 
-type Member = { id: string; full_name: string | null; email: string; role: string }
+type Member = { id: string; full_name: string | null; email: string; role: string; optionLabel: string }
 type ProfileOption = { id: string; label: string }
 type Grant = { userId: string; canSend: boolean; viaProfile: string; perChat: boolean }
 
@@ -107,10 +107,11 @@ export function RoomAccessPanel({
             <option value="">Choose a member…</option>
             {available.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.full_name || m.email}
+                {m.optionLabel}
               </option>
             ))}
           </select>
+          {userId && <p className="break-words text-xs text-soft">{members.find(m => m.id === userId)?.optionLabel}</p>}
 
           {profiles.length > 1 && (
             <select
