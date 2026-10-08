@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/app-shell'
 import { ExecutionEditor } from '@/components/execution-editor'
+import { HourRecommendation } from '@/components/hour-recommendation'
 import { WorkloadSettingEditor } from '@/components/workload-editors'
 import { Badge, Notice, PageHead, buttonClass } from '@/components/ui'
 import { requireUser, can } from '@/lib/auth'
@@ -121,6 +122,7 @@ export default async function WorkloadPage({ searchParams }: { searchParams: Pro
         <p className="mt-3 text-sm">{p.title}</p><p className="mt-1 text-xs text-soft">Contract {p.id} · {p.contractType || 'Type unknown'} · Client billing limit: {p.billingLimit == null ? 'unavailable' : `${p.billingLimit} h/week`} (not assigned work hours)</p>
         {p.instructions && <div className="mt-3 whitespace-pre-wrap rounded bg-sunk p-3 text-sm"><p className="mb-1 font-medium">{p.confirmed && p.status === 'ACTIVE' ? 'TL instructions' : 'Previous instructions · need review'}</p>{p.instructions}</div>}
         {p.confirmedAt && <p className="mt-2 text-xs text-faint">Last confirmation: {formatDateTime(p.confirmedAt)}</p>}
+        {user.role === 'team_lead' && p.leadId === user.id && p.status === 'ACTIVE' && /HOURLY/i.test(p.contractType ?? '') && <HourRecommendation contract={p.id} limit={p.billingLimit}/>}
         {!p.syncedAt ? <p className="mt-3 text-sm text-warn">Contract details need syncing. Confirmation is unavailable until refreshed.</p>
           : p.status === 'PAUSED' ? <p className="mt-3 text-sm text-soft">No active work is allocated while paused. When sync detects reactivation, the team receives a portal alert and the TL must confirm a fresh plan.</p>
           : user.role === 'team_lead' && p.leadId === user.id ? <ExecutionEditor project={p} members={workers.filter((m) => m.leadId === user.id)} canConfirm />

@@ -16,6 +16,8 @@ import { SELF_IMPOSED } from './limits'
 import { saveProfileMetricsSnapshot } from './profile-performance-sync'
 import { previousIstWeek, roundedHours } from './timesheets'
 import { contractDayHours } from '@/lib/profile-report'
+import { billingWeek, weekDates } from '@/lib/weekly-report'
+import { syncLifetimeHours } from './lifetime-sync'
 import {
   UpworkPolicyError,
   type CallPriority,
@@ -352,6 +354,9 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
     }
   }
 
+  try { await syncLifetimeHours() } catch (err) {
+    result.skipped.push(`Lifetime hours: ${err instanceof Error ? err.message : 'read unavailable'}`)
+  }
   // Rooms that did not change this tick still get their attribution revisited.
   // Free — it reads stored rows and calls nothing — so it runs even when the
   // budget stopped the profile loop early.
@@ -441,18 +446,23 @@ async function syncNextLastWeekDay(
 
   const supabase = createAdminClient()
   const week = previousIstWeek()
+  const {data: requested, error: requestError} = await supabase.from('report_week_requests').select('week_start')
+    .gt('requested_at',new Date(Date.now()-86400000).toISOString()).order('requested_at',{ascending:false}).limit(4)
+  if (requestError) throw new Error('Could not read requested reporting weeks')
+  const dates = [...new Set([week.start,billingWeek(),...(requested ?? []).map(r => r.week_start)])]
+    .flatMap(weekDates).filter(d => d <= new Date().toISOString().slice(0,10))
   const profileIds = profiles.map((profile) => profile.id)
   const { data: existing } = await supabase
     .from('up_profile_weekly_hours_days')
     .select('profile_id, work_date, fetched_at')
-    .eq('week_start', week.start)
+    .in('work_date', dates)
     .in('profile_id', profileIds)
 
   const byTarget = new Map(
     (existing ?? []).map((row) => [`${row.profile_id}:${row.work_date}`, row] as const),
   )
   const staleBefore = Date.now() - SELF_IMPOSED.timesheetRefreshMinutes * 60_000
-  const candidates = week.days.flatMap((workDate) =>
+  const candidates = dates.flatMap((workDate) =>
     profiles.map((profile) => ({
       profile,
       workDate,
@@ -484,6 +494,8 @@ async function syncNextLastWeekDay(
     contractIds,
     initial,
   )
+  // An endpoint ignoring its date filter must never establish a daily zero/total.
+  if (collected.items.some(report => report.dateWorkedOn !== target.workDate)) collected.complete = false
   const hours = roundedHours(
     collected.items.reduce((sum, report) => sum + report.totalHoursWorked, 0),
   )
@@ -492,7 +504,7 @@ async function syncNextLastWeekDay(
     {
       profile_id: target.profile.id,
       work_date: target.workDate,
-      week_start: week.start,
+      week_start: billingWeek(new Date(`${target.workDate}T00:00:00Z`)),
       hours_worked: collected.complete ? hours : null,
       contract_hours: contractDayHours(contractIds, collected.items, collected.complete),
       report_rows: collected.items.length,
@@ -756,6 +768,7 @@ export async function backfillDirections(maxRooms = 15): Promise<{ rooms: number
 
 /** Drop mirrored rows past the self-imposed cache age. Cheap; no API calls. */
 export async function expireMirror() {
+  await createAdminClient().from('up_billing_details').delete().lt('fetched_at',new Date(Date.now()-SELF_IMPOSED.cacheMaxAgeHours*3600000).toISOString())
   await createAdminClient().rpc('expire_upwork_mirror', {
     p_max_age: `${SELF_IMPOSED.cacheMaxAgeHours} hours`,
   })

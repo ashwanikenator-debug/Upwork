@@ -50,6 +50,12 @@ test('only complete attributed reports can establish explicit daily zeros', () =
   assert.equal(contractDayHours(['c'],[{reportId:'1',contractId:null,dateWorkedOn:'2026-09-28',totalHoursWorked:0}],true),null)
   assert.deepEqual(contractDayHours(['c','d'],[{reportId:'1',contractId:'c',dateWorkedOn:'2026-09-28',totalHoursWorked:1.25}],true),{c:1.25,d:0})
 })
+
+test('recurring weekly pay must not produce ordinary no-hours alerts', () => {
+  assert.equal(zeroHoursEligible({...contract,weekly_charge_amount:50},0,now),false)
+  assert.equal(zeroHoursEligible({...contract,contract_kind:'WEEKLY'},0,now),false)
+  assert.equal(zeroHoursEligible({...contract,weekly_charge_amount:0},0,now),true)
+})
 test('email is opt-in and requires a complete TLS mail configuration', () => {
   assert.equal(reportEmailConfigured({}),false)
   const env = {REPORT_EMAIL_ENABLED:'true',REPORT_SMTP_HOST:'mail.example.test',REPORT_SMTP_USER:'user',REPORT_SMTP_PASS:'test',REPORT_SMTP_FROM:'reports@example.test'}

@@ -1,5 +1,6 @@
 import { previousIstWeek, roundedHours } from './upwork/timesheets.ts'
 import type { TimeReport } from './upwork/types'
+import { hasWeeklyPayment, type PaymentTerms } from './weekly-report.ts'
 
 export function contractDayHours(ids: string[], reports: TimeReport[], complete: boolean): Record<string, number> | null {
   if (!complete || reports.some((r) => !r.contractId || !Number.isFinite(r.totalHoursWorked) || r.totalHoursWorked < 0)) return null
@@ -29,7 +30,8 @@ export function verifiedWeekHours(days: HoursDay[], profileId: string, contractI
   if (values.some((n) => typeof n !== 'number' || !Number.isFinite(n) || n < 0)) return null
   return roundedHours(values.reduce<number>((sum, n) => sum + n!, 0))
 }
-export function zeroHoursEligible(contract: { status: string | null; contract_type: string | null; started_at: string | null; fetched_at: string }, hours: number | null, now = new Date()): boolean {
+export function zeroHoursEligible(contract: PaymentTerms & { status: string | null; started_at: string | null; fetched_at: string }, hours: number | null, now = new Date()): boolean {
+  if (hasWeeklyPayment(contract)) return false
   return contract.status?.toUpperCase() === 'ACTIVE' && !!contract.contract_type?.toUpperCase().includes('HOURLY') && hours === 0
     && !!contract.started_at && Date.parse(contract.started_at) < Date.parse(`${previousIstWeek(now).start}T00:00:00+05:30`)
     && Date.parse(contract.fetched_at) >= now.getTime() - 86400000

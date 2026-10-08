@@ -54,6 +54,9 @@ update public.up_profile_weekly_hours_days set is_complete=false,hours_worked=nu
 select public.queue_zero_hours_alert('aaaaaaaa-0000-0000-0000-000000000001','report_test',date_trunc('week',now() at time zone 'Asia/Kolkata')::date-7);
 select pg_temp.check('incomplete timesheets produce no alert',(select count(*) from public.report_email_outbox where contract_id='report_test'),0::bigint);
 update public.up_profile_weekly_hours_days set is_complete=true,hours_worked=0 where profile_id='aaaaaaaa-0000-0000-0000-000000000001';
+update public.up_contracts set weekly_charge_amount=50 where contract_id='report_test';
+select public.queue_zero_hours_alert('aaaaaaaa-0000-0000-0000-000000000001','report_test',date_trunc('week',now() at time zone 'Asia/Kolkata')::date-7);
+select pg_temp.check('weekly payment with zero time does not produce no-work alert',(select count(*) from public.report_email_outbox where contract_id='report_test'),0::bigint);
 update public.up_contracts set status='PAUSED' where contract_id='report_test';
 select public.queue_zero_hours_alert('aaaaaaaa-0000-0000-0000-000000000001','report_test',date_trunc('week',now() at time zone 'Asia/Kolkata')::date-7);
 select pg_temp.check('paused contract produces no zero alert',(select count(*) from public.report_email_outbox where contract_id='report_test'),0::bigint);

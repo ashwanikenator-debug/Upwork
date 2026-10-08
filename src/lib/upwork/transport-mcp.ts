@@ -4,6 +4,7 @@ import { callTool, callToolRaw } from './mcp-client'
 import { listOf, toIso } from './payload'
 import { cleanMessageText, isSystemEvent } from './text'
 import { profileMetricsFromPayload } from './profile-metrics'
+import { timeReportPage } from './time-report-payload'
 import {
   MESSAGE_MAX_LENGTH,
   type ConnectedUser,
@@ -145,7 +146,7 @@ function toContract(node: Unknown, orgUid: string): Contract {
       contract.weeklyHoursLimit ?? hourlyTerms.weeklyHoursLimit ?? currentLimit.weeklyLimit,
     ),
     weeklyChargeAmount: num(
-      weeklyCharge.rawValue ?? weeklyCharge.amount ?? contract.weeklyChargeAmount,
+      weeklyCharge.rawValue ?? weeklyCharge.amount ?? contract.weeklyChargeAmount ?? terms.weeklyChargeAmount,
     ),
     currency: str(hourlyRate.currency ?? weeklyCharge.currency ?? contract.currency),
     startedAt: str(contract.startDateTime ?? contract.startDate ?? contract.started_at),
@@ -421,25 +422,7 @@ export class McpTransport implements UpworkTransport {
       limit: 10,
     }, { priority: opts.priority })
 
-    const root = asRecord(payload)
-    const report = asRecord(asRecord(root.data).contractTimeReport ?? root.contractTimeReport)
-    const reportEdges = arr(report.edges).map(asRecord)
-    const items = reportEdges.map((edge) => {
-      const node = asRecord(edge.node)
-      return {
-        reportId: str(edge.cursor) ?? `${str(asRecord(node.contract).id) ?? 'unknown'}:${str(node.dateWorkedOn) ?? ''}:${str(node.memo) ?? ''}`,
-        contractId: str(asRecord(node.contract).id),
-        dateWorkedOn: str(node.dateWorkedOn) ?? opts.fromDate,
-        totalHoursWorked: num(node.totalHoursWorked) ?? 0,
-      }
-    })
-    const pageInfo = asRecord(report.pageInfo)
-
-    return {
-      items,
-      totalCount: num(report.totalCount) ?? items.length,
-      hasNextPage: Boolean(pageInfo.hasNextPage),
-    }
+    return timeReportPage(payload)
   }
 
   /**
@@ -485,9 +468,11 @@ export class McpTransport implements UpworkTransport {
     const payload = await callTool(user, 'list_milestones', 'list', { contract_id: contractId })
 
     const root = asRecord(payload)
-    const flat = arr(root.milestones)
-    if (flat.length > 0) return flat.map((m) => toMilestone(asRecord(m), contractId))
+    const flat = root.milestones ?? asRecord(root.data).milestones
+    if (Array.isArray(flat)) return flat.map((m) => toMilestone(asRecord(m), contractId))
 
+    const connection = asRecord(asRecord(root.data).milestones ?? root.milestones)
+    if (!Array.isArray(connection.edges) || asRecord(connection.pageInfo).hasNextPage === true) throw new Error('Complete milestone list unavailable')
     const { nodes } = edges(payload, 'milestones')
     return nodes.map((n) => toMilestone(n, contractId))
   }

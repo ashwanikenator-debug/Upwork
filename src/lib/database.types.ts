@@ -460,6 +460,12 @@ type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
 export type Database = {
   public: {
     Tables: {
+      up_billing_total_jobs: Table<{contract_id:string;profile_id:string;pending:import('./upwork/lifetime-hours').HoursRange[];total:number;status:string;requested_at:string;updated_at:string}, {contract_id:string;profile_id:string;pending:import('./upwork/lifetime-hours').HoursRange[];total?:number;status?:string;requested_at?:string;updated_at?:string}>
+      up_billing_details: Table<{contract_id:string;total_hours:number|null;hours_complete:boolean;milestones:import('./upwork/types').Milestone[]|null;fetched_at:string}, {contract_id:string;total_hours?:number|null;hours_complete?:boolean;milestones?:import('./upwork/types').Milestone[]|null;fetched_at?:string}>
+      billing_report_access: Table<{user_id:string;granted_by:string|null;granted_at:string}>
+      report_week_requests: Table<{week_start:string; requested_at:string}, {week_start:string; requested_at?:string}>
+      contract_limit_observations: Table<import('./weekly-report').LimitObservation>
+      project_hour_recommendations: Table<{id:number;contract_id:string;week_start:string;hours:number;reason:string;author_id:string|null;created_at:string}>
       member_contacts: Table<{ user_id: string; whatsapp_phone: string | null; updated_by: string | null; updated_at: string }>
       team_workload_settings: Table<import('./workload').WorkloadSetting>
       portal_notifications: Table<import('./execution').PortalNotification>
@@ -613,6 +619,9 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      can_read_billing: {Args:Record<string,never>;Returns:boolean}
+      set_billing_report_access: {Args:{p_user:string;p_enabled:boolean};Returns:undefined}
+      recommend_project_hours: { Args: {p_contract:string; p_week:string; p_hours:number; p_reason:string}; Returns:undefined }
       set_profile_report_access: { Args: { p_user_id: string; p_enabled: boolean }; Returns: undefined }
       queue_zero_hours_alert: { Args: { p_profile: string; p_contract: string; p_week: string }; Returns: undefined }
       report_email_recipient: { Args: { p_contract: string; p_user: string }; Returns: boolean }

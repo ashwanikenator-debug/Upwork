@@ -60,6 +60,7 @@ begin
   if p_week<>(date_trunc('week',now() at time zone 'Asia/Kolkata')::date-7) then return; end if;
   select * into c from public.up_contracts where contract_id=p_contract and upper(status)='ACTIVE'
     and upper(coalesce(contract_type,'')) like '%HOURLY%' and fetched_at>now()-interval '24 hours'
+    and coalesce(weekly_charge_amount,0)<=0 and upper(coalesce(contract_kind,'')) not like '%WEEKLY%'
     and started_at < (p_week::timestamp at time zone 'Asia/Kolkata');
   if not found then return; end if;
   -- Never call absence of a row zero. Seven fresh, complete, explicitly attributed days are required.

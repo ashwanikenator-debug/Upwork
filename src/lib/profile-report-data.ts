@@ -14,7 +14,7 @@ export async function canReadProfileReport(user: AppUser) {
   return !error && !!data
 }
 
-async function allRows<T>(query: (a: number, b: number) => PromiseLike<{data: T[] | null; error: unknown}>) {
+export async function allRows<T>(query: (a: number, b: number) => PromiseLike<{data: T[] | null; error: unknown}>) {
   const rows: T[] = []
   for (let a = 0; ; a += 500) {
     const result = await query(a, a + 499)
