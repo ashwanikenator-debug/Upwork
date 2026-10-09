@@ -63,6 +63,8 @@ const DESCRIBE: Record<string, Describer> = {
   }),
   'inbox.reply_failed': () => ({ verb: 'failed to reply to' }),
 
+  'inbox.secondary_added': ({ payload, person }) => ({ verb: `gave ${person(payload.memberId) ?? 'a member'} secondary view-only access to`, note: 'No hours allocated' }),
+  'inbox.secondary_removed': ({ payload, person }) => ({ verb: `removed secondary access for ${person(payload.memberId) ?? 'a member'} on`, note: 'Primary hours unchanged' }),
   'inbox.assigned': ({ payload, person }) => ({
     verb: 'assigned',
     to: person(payload.assignedTo) ?? 'someone',

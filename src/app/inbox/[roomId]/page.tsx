@@ -214,7 +214,7 @@ export default async function ThreadPage({
     canReplyWithoutProfileGrant(user.role, assignment?.assigned_to === user.id)
   const canSend =
     can(user, 'inbox:send') && allowedWriteTools().has('send_message') && hasRoomAccess
-  const canDraft = can(user, 'inbox:draft')
+  const canDraft = can(user, 'inbox:draft') && !routing?.secondaryOnly
   const canAssignThread = Boolean(routing?.canAssign)
   const assignableMembers =
     (members ?? []).filter((m) => routing?.memberIds.includes(m.id))
@@ -233,7 +233,9 @@ export default async function ThreadPage({
     }, {}),
   )
 
-  const blockedReason = !can(user, 'inbox:send')
+  const blockedReason = routing?.secondaryOnly
+    ? 'Secondary access is view-only. This chat contributes no hours to your workload.'
+    : !can(user, 'inbox:send')
     ? 'Your role cannot send replies.'
     : !myGrant
       ? 'You do not have sending access to this conversation.'
@@ -279,7 +281,7 @@ export default async function ThreadPage({
             <ContractSummary contract={contract} />
             <JobPost match={jobMatch} />
 
-            <FollowUp roomId={roomId} existing={followup ?? null} />
+            {!routing?.secondaryOnly && <FollowUp roomId={roomId} existing={followup ?? null} />}
 
             <ThreadSidebar
               key={`${routing?.assignedTo}:${routing?.leadId}:${routing?.canAssign}`}
@@ -289,6 +291,7 @@ export default async function ThreadPage({
               assignedName={(members ?? []).find(m => m.id === routing?.assignedTo)?.full_name ?? null}
               isTeamLead={user.role === 'team_lead'}
               currentUserId={user.id}
+              observers={routing?.observers ?? []}
               canAssign={canAssignThread}
               projectManaged={Boolean(routing?.contractId)}
               canManageProjects={can(user, 'team:manage')}
@@ -358,7 +361,7 @@ export default async function ThreadPage({
             <ContractStatusBadge status={contractStatus} />
             <ContractBadge contract={contract} />
             {wait && <WaitMeter state={wait} />}
-            {wait && <WaiveReply roomId={roomId} wait={wait} />}
+            {wait && !routing?.secondaryOnly && <WaiveReply roomId={roomId} wait={wait} />}
             {/* Below 1280px the context column is hidden, so this is the only
                 route to follow-ups, assignment and access. */}
             <DetailsSheet>{contextPanels}</DetailsSheet>
@@ -396,6 +399,7 @@ export default async function ThreadPage({
                 notes={(notes ?? []) as StreamNote[]}
                 memberNames={memberNames}
                 clientName={room.room_name ?? 'Client'}
+                readOnly={Boolean(routing?.secondaryOnly)}
                 actingProfile={actingProfile}
                 roomId={roomId}
               />
@@ -409,7 +413,9 @@ export default async function ThreadPage({
               memberNames={Object.fromEntries(memberNames)}
             />
 
-            {canSend ? (
+            {routing?.secondaryOnly ? (
+              <p className="rounded border bg-sunk p-3 text-sm text-soft">Secondary · view only. You can follow this conversation; its hours belong to the primary assignee. Ask your team lead to change the primary if you need to work on it.</p>
+            ) : canSend ? (
               <Composer
                 roomId={roomId}
                 canSend

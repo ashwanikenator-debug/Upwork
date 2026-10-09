@@ -621,7 +621,8 @@ export type Database = {
     }
     Functions: {
       assign_conversation: { Args: {p_room:string;p_member:string|null;p_actor:string;p_expected:string|null}; Returns:number }
-      chat_assignment_context: { Args:{p_room:string}; Returns:{assignedTo:string|null;leadId:string|null;contractId:string|null;canAssign:boolean;memberIds:string[]}|null }
+      chat_assignment_context: { Args:{p_room:string}; Returns:{assignedTo:string|null;leadId:string|null;contractId:string|null;canAssign:boolean;memberIds:string[];observers:{id:string;name:string}[];secondaryOnly:boolean}|null }
+      set_chat_observer: { Args:{p_room:string;p_member:string;p_enabled:boolean;p_actor:string;p_expected:string|null}; Returns:undefined }
       can_read_billing: {Args:Record<string,never>;Returns:boolean}
       set_billing_report_access: {Args:{p_user:string;p_enabled:boolean};Returns:undefined}
       recommend_project_hours: { Args: {p_contract:string; p_week:string; p_hours:number; p_reason:string}; Returns:undefined }

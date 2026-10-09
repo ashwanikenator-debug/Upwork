@@ -233,9 +233,26 @@ export async function assignRoom(roomId: string, assignedTo: string | null, expe
   return { ok: true, linkedChats: data }
 }
 
+/** Secondary access never changes the primary assignment or workload. */
+export async function setSecondaryAssignee(roomId: string, memberId: string, enabled: boolean, expectedPrimary: string | null) {
+  const user = await requireUser()
+  if (!can(user, 'inbox:assign') && !can(user, 'inbox:assign_team')) return { error: 'Your role cannot assign conversations.' }
+  if (!roomId || !memberId || typeof enabled !== 'boolean') return { error: 'Choose a member and try again.' }
+  const { error } = await createAdminClient().rpc('set_chat_observer', {
+    p_room: roomId, p_member: memberId, p_enabled: enabled, p_actor: user.id, p_expected: expectedPrimary,
+  })
+  if (error) return { error: error.message || 'Secondary access could not be saved.' }
+  revalidatePath('/inbox')
+  revalidatePath('/inbox/[roomId]', 'page')
+  revalidatePath('/activity')
+  return { ok: true }
+}
+
 /** A private note on a thread. Never leaves the portal. */
 export async function addNote(roomId: string, body: string) {
   const user = await requireUser()
+  const accessError = await secondaryWriteError(roomId)
+  if (accessError) return { error: accessError }
   const trimmed = body.trim()
   if (!trimmed) return { error: 'Nothing to save' }
 
@@ -392,6 +409,8 @@ function toMessageRow(message: Message) {
  */
 export async function setReplyWaived(roomId: string, waived: boolean) {
   const user = await requireUser()
+  const accessError = await secondaryWriteError(roomId)
+  if (accessError) return { error: accessError }
   const supabase = await createClient()
 
   const { error } = await supabase.rpc('waive_room_reply', {
@@ -462,6 +481,8 @@ async function measureWait(
  */
 export async function setFollowUp(roomId: string, dueOn: string, note: string) {
   const user = await requireUser()
+  const accessError = await secondaryWriteError(roomId)
+  if (accessError) return { error: accessError }
   const supabase = await createClient()
 
   const due = parseFollowUpDate(dueOn)
@@ -519,6 +540,8 @@ export async function setFollowUp(roomId: string, dueOn: string, note: string) {
 /** Mark it handled, or drop it. Same action either way — the promise is discharged. */
 export async function clearFollowUp(roomId: string) {
   const user = await requireUser()
+  const accessError = await secondaryWriteError(roomId)
+  if (accessError) return { error: accessError }
   const supabase = await createClient()
 
   const { error } = await supabase
@@ -572,6 +595,8 @@ export async function correctDirection(
   direction: 'inbound' | 'outbound',
 ) {
   const user = await requireUser()
+  const accessError = await secondaryWriteError(roomId)
+  if (accessError) return { error: accessError }
   const supabase = await createClient()
 
   const { error } = await supabase.from('message_directions').upsert(
@@ -610,4 +635,11 @@ export async function correctDirection(
   revalidatePath(`/inbox/${roomId}`)
   revalidatePath('/inbox')
   return { ok: true }
+}
+
+async function secondaryWriteError(roomId: string): Promise<string | null> {
+  const db = await createClient()
+  const { data, error } = await db.rpc('chat_assignment_context', { p_room: roomId })
+  if (error || !data) return 'Conversation access could not be verified. Refresh and try again.'
+  return data.secondaryOnly ? 'Secondary access is view-only. Ask your team lead to change the primary assignee.' : null
 }

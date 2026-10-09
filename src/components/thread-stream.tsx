@@ -68,6 +68,7 @@ export function ThreadStream({
   clientName,
   actingProfile,
   roomId,
+  readOnly = false,
 }: {
   messages: StreamMessage[]
   notes: StreamNote[]
@@ -75,6 +76,7 @@ export function ThreadStream({
   clientName: string
   actingProfile: { id: string; label: string } | null
   roomId: string
+  readOnly?: boolean
 }) {
   // Day rules are worked out here rather than while rendering: deciding them
   // inside the map would mean mutating a running value during render.
@@ -112,6 +114,7 @@ export function ThreadStream({
                 clientName={clientName}
                 actingProfile={actingProfile}
                 roomId={roomId}
+                readOnly={readOnly}
               />
             )}
           </div>
@@ -137,12 +140,14 @@ function MessageRow({
   clientName,
   actingProfile,
   roomId,
+  readOnly,
 }: {
   message: StreamMessage
   memberNames: Map<string, string>
   clientName: string
   actingProfile: { id: string; label: string } | null
   roomId: string
+  readOnly: boolean
 }) {
   // System events are not someone talking — a milestone submission, a contract
   // ending. They get no bubble and no side.
@@ -221,7 +226,7 @@ function MessageRow({
 
         {/* Only where the side was guessed. A message the portal recorded
             sending is not up for debate. */}
-        {confidence !== 'certain' && (
+        {!readOnly && confidence !== 'certain' && (
           <CorrectDirection storyId={message.story_id} roomId={roomId} currentlyOutbound={mine} />
         )}
 
