@@ -81,6 +81,7 @@ export function AppShell({
    * other route stays a centred column, which is right for reading.
    */
   workspace = false,
+  wide = false,
   /**
    * Breached conversations, for the mobile badge. Passed in rather than queried
    * here so the shell stays free of data loading — only the inbox and the board
@@ -91,6 +92,7 @@ export function AppShell({
   user: AppUser
   children: React.ReactNode
   workspace?: boolean
+  wide?: boolean
   breachedCount?: number
 }) {
   return (
@@ -143,7 +145,7 @@ export function AppShell({
         ) : (
           <main
             style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
-            className="mx-auto max-w-6xl px-5 pt-6 md:px-8 md:!pb-8 md:py-8"
+            className={`mx-auto ${wide?'max-w-[1800px]':'max-w-6xl'} px-5 pt-6 md:px-8 md:!pb-8 md:py-8`}
           >
             {children}
           </main>

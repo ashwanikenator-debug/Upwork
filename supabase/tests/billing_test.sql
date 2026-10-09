@@ -65,5 +65,16 @@ reset role;
 set role anon;
 set request.jwt.claim.sub='';
 select pg_temp.check('anonymous billing rows remain private',(select count(*) from public.contract_limit_observations),0::bigint);
+select pg_temp.check('anonymous cannot read billing retry metadata',(select count(*) from public.billing_sync_attempts),0::bigint);
+do $$ begin
+  insert into public.billing_sync_attempts(profile_id,work_date,outcome) values('10000000-0000-0000-0000-000000000001',current_date,'complete');
+  raise exception 'FAIL anonymous forged billing progress';
+exception when insufficient_privilege then raise notice 'PASS anonymous cannot forge billing progress'; end $$;
+set role authenticated;
+set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+do $$ begin
+  insert into public.billing_sync_attempts(profile_id,work_date,outcome) values('10000000-0000-0000-0000-000000000001',current_date,'complete');
+  raise exception 'FAIL authenticated owner forged billing progress';
+exception when insufficient_privilege then raise notice 'PASS even owner cannot forge sync progress through browser'; end $$;
 reset role;
 rollback;

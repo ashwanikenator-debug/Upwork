@@ -464,6 +464,7 @@ export type Database = {
       up_billing_total_jobs: Table<{contract_id:string;profile_id:string;pending:import('./upwork/lifetime-hours').HoursRange[];total:number;status:string;requested_at:string;updated_at:string}, {contract_id:string;profile_id:string;pending:import('./upwork/lifetime-hours').HoursRange[];total?:number;status?:string;requested_at?:string;updated_at?:string}>
       up_billing_details: Table<{contract_id:string;total_hours:number|null;hours_complete:boolean;milestones:import('./upwork/types').Milestone[]|null;fetched_at:string}, {contract_id:string;total_hours?:number|null;hours_complete?:boolean;milestones?:import('./upwork/types').Milestone[]|null;fetched_at?:string}>
       billing_report_access: Table<{user_id:string;granted_by:string|null;granted_at:string}>
+      billing_sync_attempts: Table<{profile_id:string;work_date:string;attempted_at:string;outcome:string}, {profile_id:string;work_date:string;attempted_at?:string;outcome:string}>
       report_week_requests: Table<{week_start:string; requested_at:string}, {week_start:string; requested_at?:string}>
       contract_limit_observations: Table<import('./weekly-report').LimitObservation>
       project_hour_recommendations: Table<{id:number;contract_id:string;week_start:string;hours:number;reason:string;author_id:string|null;created_at:string}>

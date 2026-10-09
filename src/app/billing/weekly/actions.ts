@@ -22,6 +22,18 @@ export async function requestBillingWeek(form: FormData) {
   revalidatePath('/billing/weekly')
   redirect(`/billing/weekly?${new URLSearchParams({week,notice:'queued'})}`)
 }
+/** Queue metadata only; data is fetched by the budget-limited worker, not per page load. */
+export async function queueBillingWeek(week:string) {
+  await requireUser()
+  if(!await canReadBilling()) return {error:'Billing access required'}
+  if(!validReportWeek(week)) return {error:'Select a valid reporting week'}
+  const db=createAdminClient()
+  const {data,error}=await db.from('report_week_requests').select('requested_at').eq('week_start',week).maybeSingle()
+  if(error) return {error:'Could not read sync queue'}
+  if(data && Date.parse(data.requested_at)>Date.now()-3600000) return {ok:true}
+  const {error:saveError}=await db.from('report_week_requests').upsert({week_start:week,requested_at:new Date().toISOString()})
+  return saveError?{error:'Could not queue sync; please retry'}:{ok:true}
+}
 export async function changeBillingAccess(form: FormData) {
   const user=await requireUser()
   if (!['owner','manager'].includes(user.role)) throw new Error('Only owners and managers manage billing access')

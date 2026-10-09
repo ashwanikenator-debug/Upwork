@@ -100,6 +100,10 @@ export const SELF_IMPOSED = {
    * reporting endpoint out of the critical inbox polling path.
    */
   timesheetRefreshMinutes: 720,
+  /** Bounded catch-up; fresh days skip all upstream reads. Shared daily budget still applies. */
+  timesheetDaysPerTick: 4,
+  /** Plus the initial unfiltered read: at most four report calls per profile/day. */
+  timesheetPartitionReads: 3,
 
   /** Five ten-row pages cover the current estate while preserving sync headroom. */
   contractPagesPerRefresh: 5,

@@ -12,7 +12,22 @@ receiving all-profile billing access.
 
 Dates use Upwork's UTC Monday–Sunday billing week. Current status, assignee and
 weekly payment terms remain explicitly current, even in a historical hours view.
-The current and prior weeks sync automatically, one profile/day per worker tick.
+The current and prior weeks sync automatically, up to four profile-days per worker tick.
+Migration 0053 adds server-only operational retry metadata. Failed/incomplete days
+cool down for an hour instead of starving every other day. At most four reporting
+reads per day (initial + three partition reads) use the existing shared limiter.
+Complete cache entries survive an unsuccessful refresh until their original TTL.
+Fresh days are reused. Today refreshes hourly; completed dates refresh twice daily.
+The selected week queues automatically from the authorized billing view (one queue
+touch per hour), which refreshes local data every 30 seconds while visible.
+The dashboard renders 25 projects at a time, with 10/25/50 sizes, coverage filters,
+daily/summary layouts and sticky headings/client names. Partial observed hours are
+marked ≥ and excluded from totals, gaps and zero-hour alerts.
+Known upstream limitation: MCP timesheets is capped at ten rows and exposes no
+cursor. Filtered responses may preserve hasNextPage and omit edges for zero-count
+pages. Never discard that flag or interpret a truncated empty page as zero. A
+direct GraphQL diagnostic with the current token returned HTTP 403; no bypass is
+implemented. Profiles/days needing further upstream pages remain labelled partial.
 Load week queues an older week for the same budget-limited worker. The four most
 recent requested weeks are eligible for 24 hours. Daily data stays in the existing
 24-hour response cache; opening a historical week does not imply permanent local

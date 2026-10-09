@@ -28,14 +28,22 @@ export function paymentLabel(c: PaymentTerms) {
 export function dailyActuals(rows: HoursDay[], profile: string | null, contract: string, week: string, now = new Date()) {
   const today = now.toISOString().slice(0,10)
   const days = weekDates(week).map(date => {
-    if (date > today) return {date, hours:null, future:true}
+    if (date > today) return {date, hours:null, partialHours:null, future:true}
     const row = rows.find(r => r.profile_id === profile && r.work_date === date && r.week_start === week)
     const value = row?.contract_hours?.[contract]
     const fresh = !!row && Number.isFinite(Date.parse(row.fetched_at)) && Date.parse(row.fetched_at) >= now.getTime() - DAY
-    return {date, future:false, hours: fresh && row?.is_complete && typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null}
+    const valid=fresh && typeof value==='number' && Number.isFinite(value) && value>=0
+    return {date, future:false, hours: valid && row?.is_complete ? value : null, partialHours:valid && !row?.is_complete ? value : null}
   })
   const elapsed = days.filter(d => !d.future)
-  return {days, total: elapsed.length && elapsed.every(d => d.hours !== null) ? roundedHours(elapsed.reduce((s,d) => s + d.hours!,0)) : null}
+  return {days, verifiedDays:elapsed.filter(d=>d.hours!==null).length, elapsedDays:elapsed.length,
+    total: elapsed.length && elapsed.every(d => d.hours !== null) ? roundedHours(elapsed.reduce((s,d) => s + d.hours!,0)) : null}
+}
+export function reportPagination(count:number,pageValue:string,sizeValue:string) {
+  const size=[10,25,50].includes(Number(sizeValue))?Number(sizeValue):25
+  const pages=Math.max(1,Math.ceil(count/size)), parsed=Number(pageValue)
+  const page=Math.min(pages,Math.max(1,Number.isSafeInteger(parsed)?parsed:1))
+  return {page,size,pages,start:(page-1)*size,end:Math.min(count,page*size)}
 }
 export function hoursGap(limit: number | null, actual: number | null) {
   if (limit == null || actual == null || !Number.isFinite(limit) || !Number.isFinite(actual) || limit < 0 || actual < 0) return null

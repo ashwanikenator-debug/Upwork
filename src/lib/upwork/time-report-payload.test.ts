@@ -11,3 +11,10 @@ test('missing hours are rejected instead of being normalized to zero', () => {
   assert.equal(timeReportPage(p(node)).items[0].totalHoursWorked,2.5)
   for (const value of [null,undefined,'',-1,'bad']) assert.throws(()=>timeReportPage(p({...node,totalHoursWorked:value})))
 })
+test('omitted empty edges do not crash or erase an upstream truncation flag',()=>{
+  const result=timeReportPage({data:{contractTimeReport:{totalCount:0,pageInfo:{hasNextPage:true}}}})
+  assert.deepEqual(result.items,[]);assert.equal(result.hasNextPage,true)
+  assert.equal(timeReportPage({contractTimeReport:{totalCount:0,pageInfo:{hasNextPage:false}}}).hasNextPage,false)
+  assert.throws(()=>timeReportPage({contractTimeReport:{totalCount:4,pageInfo:{hasNextPage:false}}}))
+  assert.throws(()=>timeReportPage({errors:[{message:'partial failure'}],contractTimeReport:{totalCount:0,edges:[]}}))
+})

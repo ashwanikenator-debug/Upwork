@@ -14,7 +14,8 @@ import { replyStateRow } from './reply-state'
 import { inferDirection } from './direction'
 import { SELF_IMPOSED } from './limits'
 import { saveProfileMetricsSnapshot } from './profile-performance-sync'
-import { previousIstWeek, roundedHours } from './timesheets'
+import { roundedHours } from './timesheets'
+import { nextTimesheetTarget } from './timesheet-schedule'
 import { contractDayHours } from '@/lib/profile-report'
 import { billingWeek, weekDates } from '@/lib/weekly-report'
 import { syncLifetimeHours } from './lifetime-sync'
@@ -337,20 +338,21 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
   }
 
   // Time reports are much slower than message reads and the MCP endpoint only
-  // returns ten report rows at once. Refresh exactly one profile/day per tick;
-  // the initial six-profile week fills in about 42 minutes without making the
-  // inbox poll wait on seven reporting calls for every profile.
-  try {
-    const timesheet = await syncNextLastWeekDay(profiles, priority)
-    result.timesheetDays = timesheet.synced ? 1 : 0
-    if (timesheet.warning) result.skipped.push(timesheet.warning)
-  } catch (err) {
-    if (err instanceof UpworkPolicyError && err.reason === 'daily_budget_exhausted') {
-      result.skipped.push(`last-week hours: ${err.message}`)
-    } else {
-      result.failures.push(
-        `last-week hours: ${err instanceof Error ? err.message : String(err)}`,
-      )
+  // returns ten report rows at once. Four bounded days per tick keep recovery
+  // finite without an unbounded API loop. Every call uses the shared limiter.
+  for (let day = 0; day < SELF_IMPOSED.timesheetDaysPerTick; day++) {
+    try {
+      const timesheet = await syncNextLastWeekDay(profiles, priority)
+      if (!timesheet.synced) break
+      result.timesheetDays++
+      if (timesheet.warning) result.skipped.push(timesheet.warning)
+    } catch (err) {
+      if (err instanceof UpworkPolicyError && err.reason === 'daily_budget_exhausted') {
+        result.skipped.push(`billing hours: ${err.message}`)
+        break
+      }
+      result.failures.push(`billing hours: ${err instanceof Error ? err.message : String(err)}`)
+      break // A database/progress failure must not reselect the same target four times.
     }
   }
 
@@ -402,11 +404,14 @@ async function collectCompleteDay(
     return { items: initial.items, complete: true }
   }
 
+  let reads = 0
+
   async function partition(contractIds: string[]): Promise<{
     items: TimeReport[]
     totalCount: number
     complete: boolean
   }> {
+    if (++reads > SELF_IMPOSED.timesheetPartitionReads) return {items:[],totalCount:0,complete:false}
     const page = await collectTimeReports(acting, workDate, priority, contractIds)
     if (!page.hasNextPage && page.items.length >= page.totalCount) {
       return { items: page.items, totalCount: page.totalCount, complete: true }
@@ -430,7 +435,8 @@ async function collectCompleteDay(
   const byId = new Map(split.items.map((item) => [item.reportId, item]))
 
   return {
-    items: [...byId.values()],
+    // Keep observed rows for an explicitly labelled partial preview; never invent zeros.
+    items: [...new Map([...initial.items,...byId.values()].map(i=>[i.reportId,i])).values()],
     complete:
       split.complete &&
       split.totalCount === initial.totalCount &&
@@ -445,47 +451,31 @@ async function syncNextLastWeekDay(
   if (profiles.length === 0) return { synced: false }
 
   const supabase = createAdminClient()
-  const week = previousIstWeek()
   const {data: requested, error: requestError} = await supabase.from('report_week_requests').select('week_start')
     .gt('requested_at',new Date(Date.now()-86400000).toISOString()).order('requested_at',{ascending:false}).limit(4)
   if (requestError) throw new Error('Could not read requested reporting weeks')
-  const dates = [...new Set([week.start,billingWeek(),...(requested ?? []).map(r => r.week_start)])]
+  const dates = [...new Set([billingWeek(new Date(Date.now()-7*86400000)),billingWeek(),...(requested ?? []).map(r => r.week_start)])]
     .flatMap(weekDates).filter(d => d <= new Date().toISOString().slice(0,10))
   const profileIds = profiles.map((profile) => profile.id)
-  const { data: existing } = await supabase
+  const { data: existing, error: existingError } = await supabase
     .from('up_profile_weekly_hours_days')
-    .select('profile_id, work_date, fetched_at')
+    .select('profile_id, work_date, fetched_at, is_complete')
     .in('work_date', dates)
     .in('profile_id', profileIds)
 
-  const byTarget = new Map(
-    (existing ?? []).map((row) => [`${row.profile_id}:${row.work_date}`, row] as const),
-  )
-  const staleBefore = Date.now() - SELF_IMPOSED.timesheetRefreshMinutes * 60_000
-  const candidates = dates.flatMap((workDate) =>
-    profiles.map((profile) => ({
-      profile,
-      workDate,
-      existing: byTarget.get(`${profile.id}:${workDate}`),
-    })),
-  )
-  const target =
-    candidates.find((candidate) => !candidate.existing) ??
-    candidates
-      .filter((candidate) => Date.parse(candidate.existing!.fetched_at) <= staleBefore)
-      .sort(
-        (a, b) =>
-          Date.parse(a.existing!.fetched_at) - Date.parse(b.existing!.fetched_at),
-      )[0]
+  const {data:attempts,error:attemptError}=await supabase.from('billing_sync_attempts').select('*').in('work_date',dates).in('profile_id',profileIds)
+  if (existingError || attemptError) throw new Error('Could not read billing sync progress')
+  const target=nextTimesheetTarget(profiles,(requested??[]).map(r=>r.week_start),existing??[],attempts??[])
 
   if (!target) return { synced: false }
-
+  try {
   const acting = await loadProfile(target.profile.id)
   const initial = await collectTimeReports(acting, target.workDate, priority)
-  const { data: contracts } = await supabase
+  const { data: contracts, error: contractError } = await supabase
     .from('up_contracts')
     .select('contract_id')
     .eq('org_uid', acting.orgUid)
+  if (contractError) throw new Error('Could not read contract attribution for hours')
   const contractIds = [...new Set((contracts ?? []).map((row) => row.contract_id))]
   const collected = await collectCompleteDay(
     acting,
@@ -496,17 +486,20 @@ async function syncNextLastWeekDay(
   )
   // An endpoint ignoring its date filter must never establish a daily zero/total.
   if (collected.items.some(report => report.dateWorkedOn !== target.workDate)) collected.complete = false
+  const validItems=collected.items.filter(report=>report.dateWorkedOn===target.workDate)
   const hours = roundedHours(
     collected.items.reduce((sum, report) => sum + report.totalHoursWorked, 0),
   )
 
+  // A failed/incomplete refresh must not erase a still-valid complete cache entry.
+  if (collected.complete || !target.row?.is_complete || target.age>=86400000) {
   const { error } = await supabase.from('up_profile_weekly_hours_days').upsert(
     {
       profile_id: target.profile.id,
       work_date: target.workDate,
       week_start: billingWeek(new Date(`${target.workDate}T00:00:00Z`)),
       hours_worked: collected.complete ? hours : null,
-      contract_hours: contractDayHours(contractIds, collected.items, collected.complete),
+      contract_hours: collected.complete ? contractDayHours(contractIds, collected.items, true) : contractDayHours([],validItems,true),
       report_rows: collected.items.length,
       source_total_count: initial.totalCount,
       is_complete: collected.complete,
@@ -515,6 +508,9 @@ async function syncNextLastWeekDay(
     { onConflict: 'profile_id,work_date' },
   )
   if (error) throw new Error(`Could not store the time report: ${error.message}`)
+  }
+  const {error:progressError}=await supabase.from('billing_sync_attempts').upsert({profile_id:target.profile.id,work_date:target.workDate,attempted_at:new Date().toISOString(),outcome:collected.complete?'complete':'incomplete'})
+  if(progressError) throw new Error('Could not save billing sync progress')
 
   return {
     synced: true,
@@ -523,8 +519,14 @@ async function syncNextLastWeekDay(
       : {
           warning:
             `${target.profile.label}: ${target.workDate} has ${initial.totalCount} time rows, ` +
-            'but the MCP report could not return all of them; its hours were left unavailable.',
+            'but Upwork did not return every row; partial hours are labelled and excluded from final totals.',
         }),
+  }
+  } catch(error) {
+    if(error instanceof UpworkPolicyError && error.reason==='daily_budget_exhausted') throw error
+    const {error:progressError}=await supabase.from('billing_sync_attempts').upsert({profile_id:target.profile.id,work_date:target.workDate,attempted_at:new Date().toISOString(),outcome:'error'})
+    if(progressError) throw new Error('Could not save billing failure progress')
+    return {synced:true,warning:`${target.profile.label}: ${target.workDate} hours could not be verified. Other profiles continue; this day will retry after a cooldown.`}
   }
 }
 
