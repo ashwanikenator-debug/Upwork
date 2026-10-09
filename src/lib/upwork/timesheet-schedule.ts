@@ -15,7 +15,7 @@ export function nextTimesheetTarget(
     const age=row?now.getTime()-Date.parse(row.fetched_at):Infinity
     const refreshMs=workDate===today?60*60_000:12*60*60_000
     return {profile,workDate,row,attempt,age,refreshMs}
-  })).filter(c=>!(c.attempt && now.getTime()-Date.parse(c.attempt.attempted_at)<60*60_000)
+  })).filter(c=>!(c.attempt && now.getTime()-Date.parse(c.attempt.attempted_at)<(c.attempt.outcome==='incomplete'?6:1)*60*60_000)
     && (!c.row?.is_complete || c.age>=c.refreshMs))
   // Refresh data nearing expiry before filling more historical weeks.
   candidates.sort((a,b)=>Number(!!b.row?.is_complete && b.age>=20*60*60_000)-Number(!!a.row?.is_complete && a.age>=20*60*60_000)

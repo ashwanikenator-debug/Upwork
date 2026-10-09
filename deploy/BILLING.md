@@ -13,8 +13,8 @@ receiving all-profile billing access.
 Dates use Upwork's UTC Monday–Sunday billing week. Current status, assignee and
 weekly payment terms remain explicitly current, even in a historical hours view.
 The current and prior weeks sync automatically, up to four profile-days per worker tick.
-Migration 0053 adds server-only operational retry metadata. Failed/incomplete days
-cool down for an hour instead of starving every other day. At most four reporting
+Migration 0053 adds server-only operational retry metadata. Failed days cool down
+for an hour; truncated responses for six hours, instead of starving every other day. At most four reporting
 reads per day (initial + three partition reads) use the existing shared limiter.
 Complete cache entries survive an unsuccessful refresh until their original TTL.
 Fresh days are reused. Today refreshes hourly; completed dates refresh twice daily.

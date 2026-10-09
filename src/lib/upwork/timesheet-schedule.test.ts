@@ -25,3 +25,7 @@ test('failed days retry after cooldown, without continually reselecting the fail
   const next=nextTimesheetTarget(profiles,[],[],attempts,now)!
   assert.equal(next.profile.id,'b')
 })
+test('truncated responses get a longer cooldown to preserve inbox request budget',()=>{
+  const attempts=[{profile_id:'a',work_date:'2026-10-05',outcome:'incomplete',attempted_at:'2026-10-09T06:00:00Z'}]
+  assert.notEqual(nextTimesheetTarget([profiles[0]],[],[],attempts,now)!.workDate,'2026-10-05')
+})

@@ -433,13 +433,15 @@ async function collectCompleteDay(
   if (allContractIds.length === 0) return { items: initial.items, complete: false }
   const split = await partition(allContractIds)
   const byId = new Map(split.items.map((item) => [item.reportId, item]))
+  const observedItems=[...new Map([...initial.items,...byId.values()].map(i=>[i.reportId,i])).values()]
 
   return {
     // Keep observed rows for an explicitly labelled partial preview; never invent zeros.
-    items: [...new Map([...initial.items,...byId.values()].map(i=>[i.reportId,i])).values()],
+    items: observedItems,
     complete:
       split.complete &&
       split.totalCount === initial.totalCount &&
+      observedItems.length === initial.totalCount &&
       byId.size === initial.totalCount,
   }
 }
