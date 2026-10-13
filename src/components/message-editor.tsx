@@ -3,19 +3,35 @@
 import { useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react'
 import { formatMessageText, insertMessageText, type TextEdit } from '@/lib/message-format'
 import { MessageText } from '@/components/message-text'
+import type { ClientMention } from '@/lib/client-mentions'
 
 type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> & {
   value: string; onChange: (value: string) => void
+  clientMentions?: ClientMention[]
 }
 const EMOJI = [['👍', 'Thumbs up'], ['😊', 'Smile'], ['🙏', 'Thank you'], ['✅', 'Check mark'], ['🎉', 'Celebration'], ['👋', 'Wave'], ['🙂', 'Friendly smile'], ['👌', 'OK']] as const
 const QUICK_REPLIES = ['Thanks!', 'Got it, thank you.', "I’ll check and update you."]
 
-export function MessageEditor({ value, onChange, disabled, maxLength, ...props }: Props) {
+export function MessageEditor({ value, onChange, disabled, maxLength, clientMentions, ...props }: Props) {
   const input = useRef<HTMLTextAreaElement>(null)
   const selection = useRef<TextEdit | null>(null)
   const [panel, setPanel] = useState<'emoji' | 'quick' | null>(null)
   const [preview, setPreview] = useState(false)
   const [notice, setNotice] = useState('')
+  const [mentionStart, setMentionStart] = useState<number | null>(null)
+  const [mentionQuery, setMentionQuery] = useState('')
+  function trackMention(text:string,caret:number) {
+    const match=text.slice(0,caret).match(/(?:^|\s)@([^@\n]{0,80})$/)
+    setMentionStart(match ? caret-match[1].length-1 : null)
+    setMentionQuery(match?.[1]??'')
+  }
+  const suggestions=(clientMentions??[]).filter(m=>m.label.toLowerCase().startsWith(mentionQuery.toLowerCase()))
+  function chooseMention(target:ClientMention) {
+    if(mentionStart===null || disabled) return
+    const next=insertMessageText(value,mentionStart,input.current?.selectionStart??value.length,`@${target.label} `)
+    if(maxLength && next.value.length>maxLength) {setNotice('Mention exceeds the character limit.');return}
+    selection.current=next;onChange(next.value);setMentionStart(null)
+  }
   useLayoutEffect(() => {
     if (!selection.current || !input.current) return
     input.current.focus()
@@ -48,7 +64,13 @@ export function MessageEditor({ value, onChange, disabled, maxLength, ...props }
         : QUICK_REPLIES.map((text) => <button key={text} type="button" disabled={disabled} className={`${button} border border-line`} onMouseDown={(e) => e.preventDefault()} onClick={() => edit(text)}>{text}</button>)}
       <p className="w-full text-[10px] text-faint">Inserts into your draft only. Review before sending.</p>
     </div>}
-    <textarea {...props} ref={input} disabled={disabled} value={value} onChange={(e) => { setNotice(''); onChange(e.target.value) }} onKeyDown={(e) => {
+    {clientMentions && mentionStart!==null && !disabled && <div className="mb-1 rounded border border-line bg-surface p-2 text-xs" aria-label="Client mention suggestions">
+      {suggestions.map(target=><button key={target.token} type="button" className={`${button} block w-full text-left`} onMouseDown={e=>e.preventDefault()} onClick={()=>chooseMention(target)}>@{target.label} · Upwork mention</button>)}
+      {!suggestions.length && <p className="text-soft">No verified client mention identity available. Plain @name text will not notify the client on Upwork.</p>}
+    </div>}
+    <textarea {...props} ref={input} disabled={disabled} value={value} onChange={(e) => { setNotice(''); onChange(e.target.value);trackMention(e.target.value,e.target.selectionStart) }} onKeyDown={(e) => {
+      if(mentionStart!==null && e.key==='Escape') {e.preventDefault();setMentionStart(null);return}
+      if(mentionStart!==null && suggestions.length && e.key==='Tab') {e.preventDefault();chooseMention(suggestions[0]);return}
       props.onKeyDown?.(e)
       if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.altKey && ['b', 'i'].includes(e.key.toLowerCase())) {
         e.preventDefault(); edit(e.key.toLowerCase() === 'b' ? '**' : '*', true)

@@ -48,6 +48,21 @@ test('navigation hides, restores and keeps preferences separate for each account
   assert.equal(button().props['aria-expanded'], true)
 })
 
+test('right details hide independently, remove the divider and restore saved width', () => {
+  const h=harness()
+  const toggle=()=>h.render('ToggleConversationDetails',{userId:'first'})
+  assert.equal(toggle().props['aria-expanded'],true)
+  h.fire(toggle(),'onClick')
+  assert.equal(toggle().props['aria-expanded'],false)
+  assert.equal(h.render('ConversationDetailsPanel',{userId:'first',children:'Details'}).props.hidden,true)
+  const hidden=h.render('InboxWorkspace',{userId:'first',details:true})
+  assert.equal((hidden.props.children as Element[])[2],false)
+  assert.equal(((h.render('DesktopNavigation',{userId:'first'}).props.children as Element[])[0]).props['aria-expanded'],true)
+  h.fire(toggle(),'onClick')
+  assert.equal(h.render('ConversationDetailsPanel',{userId:'first'}).props.hidden,false)
+  assert.equal(toggle().props['aria-expanded'],true)
+})
+
 test('resize divider supports drag, pointer cancellation, keyboard and reset', () => {
   const h = harness()
   const workspace = h.render('InboxWorkspace', { userId: 'first', details: false })

@@ -31,7 +31,9 @@ export function verifiedWeekHours(days: HoursDay[], profileId: string, contractI
   return roundedHours(values.reduce<number>((sum, n) => sum + n!, 0))
 }
 export function zeroHoursEligible(contract: PaymentTerms & { status: string | null; started_at: string | null; fetched_at: string }, hours: number | null, now = new Date()): boolean {
-  if (hasWeeklyPayment(contract)) return false
+  // A zero/unknown hourly allowance does not require tracked time. In particular
+  // Upwork can omit weekly salary from the payload; never treat that as no salary.
+  if (hasWeeklyPayment(contract) || !(typeof contract.weekly_hours_limit === 'number' && Number.isFinite(contract.weekly_hours_limit) && contract.weekly_hours_limit > 0)) return false
   return contract.status?.toUpperCase() === 'ACTIVE' && !!contract.contract_type?.toUpperCase().includes('HOURLY') && hours === 0
     && !!contract.started_at && Date.parse(contract.started_at) < Date.parse(`${previousIstWeek(now).start}T00:00:00+05:30`)
     && Date.parse(contract.fetched_at) >= now.getTime() - 86400000

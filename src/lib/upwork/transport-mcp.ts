@@ -5,6 +5,9 @@ import { listOf, toIso } from './payload'
 import { cleanMessageText, isSystemEvent } from './text'
 import { profileMetricsFromPayload } from './profile-metrics'
 import { timeReportPage } from './time-report-payload'
+import { upworkSenderDirection } from './direction'
+import { extractMentions } from '../client-mentions'
+import { prepareClientMentions } from '../client-mentions-server'
 import {
   MESSAGE_MAX_LENGTH,
   type ConnectedUser,
@@ -81,27 +84,27 @@ function toRoom(node: Unknown, orgUid: string): Room {
 }
 
 /**
- * Upwork returns NO sender on a message — verified against list_messages and
- * get_message, both of which yield only { actionVerb, createdDateTime, id,
- * message }. So authorId/authorName stay null and isOutbound stays false here;
- * authorship for our own replies is recovered from the sent_messages table,
- * which is the only place it is actually known.
+ * The current roomStories surface exposes from_side and from_self. Use those
+ * explicit sender signals; older responses without them remain unverified.
+ * `from` is a display name, not a participant ID.
  */
 function toMessage(node: Unknown, roomId: string): Message {
   const actionVerb = str(node.actionVerb)
+  const sender = upworkSenderDirection(node)
   return {
     storyId: String(node.id ?? ''),
     roomId,
     authorId: null,
-    authorName: null,
-    isOutbound: false,
+    authorName: cleanMessageText(str(node.from)),
+    isOutbound: sender.direction === 'outbound',
     // Resolved during sync, where the room's name and last-visit time are known.
-    direction: 'unknown',
-    directionSource: null,
+    direction: sender.direction,
+    directionSource: sender.source,
     actionVerb,
     isSystem: isSystemEvent(actionVerb),
     body: cleanMessageText(str(node.message)),
     attachments: arr(node.attachments),
+    mentionTargets: sender.direction==='outbound' ? extractMentions(str(node.message)) : [],
     sentAt: str(node.createdDateTime),
     editedAt: str(node.updatedDateTime),
   }
@@ -169,7 +172,7 @@ function toMilestone(node: Unknown, contractId: string): Milestone {
     stateLabel: str(node.state_label ?? node.stateLabel),
     depositAmount: num(deposit.rawValue ?? deposit.amount ?? node.depositAmount),
     fundedAmount: num(funded.rawValue ?? funded.amount ?? node.fundedAmount),
-    paidAmount: num(paid.rawValue ?? paid.amount ?? node.paid),
+    paidAmount: num(paid.rawValue ?? paid.amount ?? node.paidAmount ?? node.paid),
     currency: str(deposit.currency ?? funded.currency),
     submissionCount: num(node.submissionCount) ?? 0,
     dueAt: str(node.dueDateTime),
@@ -436,7 +439,7 @@ export class McpTransport implements UpworkTransport {
     body: string,
     attachments: UploadedFile[] = [],
   ) {
-    const trimmed = body.trim()
+    const trimmed = await prepareClientMentions(roomId,body.trim())
     // Upwork allows a message with files and no text; the portal follows suit
     // rather than making people type something to send a screenshot.
     if (!trimmed && attachments.length === 0) {
@@ -464,17 +467,14 @@ export class McpTransport implements UpworkTransport {
     })
   }
 
-  async listMilestones(user: ConnectedUser, contractId: string) {
-    const payload = await callTool(user, 'list_milestones', 'list', { contract_id: contractId })
-
+  async listMilestones(user: ConnectedUser, contractId: string, opts: { priority?: CallPriority } = {}) {
+    // Contract details is the authoritative active-contract milestone surface.
+    const payload = await callTool(user, 'list_contracts', 'get', { contract_id: contractId }, opts)
     const root = asRecord(payload)
-    const flat = root.milestones ?? asRecord(root.data).milestones
-    if (Array.isArray(flat)) return flat.map((m) => toMilestone(asRecord(m), contractId))
-
-    const connection = asRecord(asRecord(root.data).milestones ?? root.milestones)
-    if (!Array.isArray(connection.edges) || asRecord(connection.pageInfo).hasNextPage === true) throw new Error('Complete milestone list unavailable')
-    const { nodes } = edges(payload, 'milestones')
-    return nodes.map((n) => toMilestone(n, contractId))
+    const details = asRecord(asRecord(root.data).contractDetails ?? root.contractDetails)
+    const milestones = asRecord(details.offer).milestones
+    if (!Array.isArray(milestones)) throw new Error('Complete milestone list unavailable')
+    return milestones.map(m => toMilestone(asRecord(m), contractId))
   }
 }
 

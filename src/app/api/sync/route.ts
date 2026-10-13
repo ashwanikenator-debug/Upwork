@@ -8,6 +8,7 @@ import { runEndOfDayCheck } from '@/lib/reply-misses'
 import { istHourOf } from '@/lib/holidays'
 import { budgetStatus } from '@/lib/upwork/rate-limiter'
 import { runProfileReportAlerts } from '@/lib/profile-report-alerts'
+import { runMilestoneNotifications } from '@/lib/milestone-notifications'
 
 /**
  * The unattended sync tick.
@@ -54,6 +55,9 @@ export async function POST(request: NextRequest) {
     await expireMirror().catch(() => undefined)
     await runProfileReportAlerts().catch(async () => {
       await logActivity({actorId:null,action:'profile_report.alert_check_failed',succeeded:false,error:'Report alert check unavailable; no missing data was treated as zero.'})
+    })
+    await runMilestoneNotifications().catch(async () => {
+      await logActivity({actorId:null,action:'milestone.alert_check_failed',succeeded:false,error:'Milestone alerts unavailable; no missing data was treated as overdue.'})
     })
 
     // The end-of-day check, once per night. Fired from the sync tick rather than

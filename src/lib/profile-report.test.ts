@@ -8,7 +8,7 @@ function days(): HoursDay[] {
   return reportWeeks(now).last.days.map((date) => ({profile_id:'p',week_start:'2026-09-28',work_date:date,is_complete:true,
     hours_worked:2,contract_hours:{c:0},fetched_at:now.toISOString()}))
 }
-const contract = {status:'ACTIVE',contract_type:'HOURLY',started_at:'2026-09-01T00:00:00Z',fetched_at:now.toISOString()}
+const contract = {status:'ACTIVE',contract_type:'HOURLY',weekly_hours_limit:20,started_at:'2026-09-01T00:00:00Z',fetched_at:now.toISOString()}
 
 test('new labels respect IST Monday and never change contract status', () => {
   assert.equal(newContractWeek('2026-10-04T18:30:00Z',now),'this')
@@ -52,6 +52,9 @@ test('only complete attributed reports can establish explicit daily zeros', () =
 })
 
 test('recurring weekly pay must not produce ordinary no-hours alerts', () => {
+  for (const limit of [0,null,undefined,NaN,-1]) {
+    assert.equal(zeroHoursEligible({...contract,weekly_hours_limit:limit,weekly_charge_amount:null},0,now),false)
+  }
   assert.equal(zeroHoursEligible({...contract,weekly_charge_amount:50},0,now),false)
   assert.equal(zeroHoursEligible({...contract,contract_kind:'WEEKLY'},0,now),false)
   assert.equal(zeroHoursEligible({...contract,weekly_charge_amount:0},0,now),true)

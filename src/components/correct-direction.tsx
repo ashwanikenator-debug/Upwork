@@ -1,6 +1,6 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 
 import { correctDirection } from '@/app/inbox/actions'
 
@@ -17,33 +17,42 @@ import { correctDirection } from '@/app/inbox/actions'
 export function CorrectDirection({
   storyId,
   roomId,
-  currentlyOutbound,
+  direction,
 }: {
   storyId: string
   roomId: string
-  currentlyOutbound: boolean
+  direction: 'inbound' | 'outbound' | 'unknown'
 }) {
   const [pending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
 
-  function fix() {
+  function fix(next: 'inbound' | 'outbound') {
+    setError(null)
     startTransition(async () => {
-      await correctDirection(storyId, roomId, currentlyOutbound ? 'inbound' : 'outbound')
+      try {
+        const result = await correctDirection(storyId, roomId, next)
+        if (result.error) setError(result.error)
+      } catch { setError('Could not confirm the sender. Please try again.') }
     })
   }
 
   return (
-    <button
+    <span className="inline-flex flex-wrap items-center gap-2">
+    {(['inbound', 'outbound'] as const).filter(next => next !== direction).map(next => <button
+      key={next}
       type="button"
-      onClick={fix}
+      onClick={() => fix(next)}
       disabled={pending}
       title={
-        currentlyOutbound
-          ? 'Mark this as the client’s message instead.'
+        next === 'inbound'
+          ? 'Confirm this was sent by the client. Place it on the left.'
           : 'Mark this as sent by the agency — for replies sent from Upwork rather than the portal.'
       }
       className="text-faint underline decoration-dotted underline-offset-2 hover:text-ink disabled:opacity-50"
     >
-      {pending ? '…' : currentlyOutbound ? 'not us' : 'this was us'}
-    </button>
+      {pending ? 'Saving…' : next === 'inbound' ? 'Client · left' : 'Our team · right'}
+    </button>)}
+    {error && <span role="alert" className="text-stop">{error}</span>}
+    </span>
   )
 }

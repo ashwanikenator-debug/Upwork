@@ -22,13 +22,13 @@ import { syncThread } from '@/app/inbox/actions'
  * refreshes itself every 20 seconds. Without the ref this would fire on every
  * tick for any conversation Upwork genuinely has no messages for.
  */
-export function AutoPull({ roomId, hasMessages }: { roomId: string; hasMessages: boolean }) {
+export function AutoPull({ roomId, hasMessages, needsSenderRefresh = false }: { roomId: string; hasMessages: boolean; needsSenderRefresh?: boolean }) {
   const [pending, startTransition] = useTransition()
   const [failed, setFailed] = useState(false)
   const attempted = useRef<string | null>(null)
 
   useEffect(() => {
-    if (hasMessages) return
+    if (hasMessages && !needsSenderRefresh) return
     // Once per conversation per mount, whatever the refresh cycle does.
     if (attempted.current === roomId) return
     attempted.current = roomId
@@ -37,7 +37,7 @@ export function AutoPull({ roomId, hasMessages }: { roomId: string; hasMessages:
       const result = await syncThread(roomId)
       if (result?.error) setFailed(true)
     })
-  }, [roomId, hasMessages])
+  }, [roomId, hasMessages, needsSenderRefresh])
 
   if (hasMessages) return null
 

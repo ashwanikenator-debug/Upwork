@@ -1,7 +1,28 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { addressesCounterpart, counterpartNames, inferDirection } from './direction.ts'
+import { addressesCounterpart, counterpartNames, inferDirection, displayedDirection, upworkSenderDirection } from './direction.ts'
+
+test('timing and text guesses never put a client message on the team side', () => {
+  for (const source of [null, 'alternation', 'burst', 'mention', 'visit_window', 'unrecognized']) {
+    assert.equal(displayedDirection('outbound', source), 'unknown')
+    assert.equal(displayedDirection('inbound', source), 'unknown')
+  }
+  for (const source of ['portal_send', 'corrected', 'attachment_author', 'upwork_sender']) {
+    assert.equal(displayedDirection('outbound', source), 'outbound')
+    assert.equal(displayedDirection('inbound', source), 'inbound')
+  }
+})
+
+test('real sender side wins, and teammate is not misidentified as a client', () => {
+  assert.deepEqual(upworkSenderDirection({from_side:'client',from_self:false}), {direction:'inbound',source:'upwork_sender'})
+  assert.equal(upworkSenderDirection({from_side:'freelancer',from_self:false}).direction,'outbound')
+  assert.equal(upworkSenderDirection({from_self:true}).direction,'outbound')
+  for (const node of [{from_self:false}, {from_my_organization:true}, {from_organization:'123'}, {}, {from_side:'unknown'}]) {
+    assert.equal(upworkSenderDirection(node).direction,'unknown')
+  }
+  assert.equal(upworkSenderDirection({from_side:'client',from_self:true}).direction,'inbound')
+})
 
 /** Every string below is taken from a real thread in the live inbox. */
 

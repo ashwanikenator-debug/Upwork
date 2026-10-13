@@ -55,6 +55,7 @@ export type Message = {
   isSystem: boolean
   body: string | null
   attachments: unknown[]
+  mentionTargets?: import('../client-mentions').ClientMention[]
   sentAt: string | null
   editedAt: string | null
 }

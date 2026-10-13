@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react'
 import { createDraft } from '@/app/inbox/draft-actions'
 import { MessageEditor } from '@/components/message-editor'
 import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
+import type { ClientMention } from '@/lib/client-mentions'
 
 type Approver = { id: string; name: string }
 
@@ -19,10 +20,12 @@ export function DraftComposer({
   roomId,
   approvers,
   reason,
+  clientMentions,
 }: {
   roomId: string
   approvers: Approver[]
   reason: string
+  clientMentions?: ClientMention[]
 }) {
   const [body, setBody] = useState('')
   const [note, setNote] = useState('')
@@ -93,6 +96,7 @@ export function DraftComposer({
       </p>
 
       <MessageEditor
+        clientMentions={clientMentions}
         value={body}
         onChange={setBody}
         disabled={pending}

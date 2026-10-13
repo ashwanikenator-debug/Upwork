@@ -117,6 +117,7 @@ export type UpMessage = {
   is_system: boolean
   body: string | null
   attachments: unknown[]
+  mention_targets?: import('./client-mentions').ClientMention[]
   sent_at: string | null
   edited_at: string | null
   fetched_at: string
@@ -477,6 +478,7 @@ export type Database = {
       app_users: Table<AppUser>
       profile_report_access: Table<{ user_id: string; granted_by: string | null; granted_at: string }>
       report_email_outbox: Table<{ id: string; user_id: string; contract_id: string; week_start: string; status: string; created_at: string; sent_at: string | null }>
+      milestone_email_outbox: Table<{id:string;notification_id:string;user_id:string;contract_id:string;milestone_id:string;due_at:string;kind:string;status:string;created_at:string;sent_at:string|null}>
       upwork_connections: Table<
         UpworkConnection,
         // insert requires the identity + both sealed token triples
@@ -629,6 +631,8 @@ export type Database = {
       recommend_project_hours: { Args: {p_contract:string; p_week:string; p_hours:number; p_reason:string}; Returns:undefined }
       set_profile_report_access: { Args: { p_user_id: string; p_enabled: boolean }; Returns: undefined }
       queue_zero_hours_alert: { Args: { p_profile: string; p_contract: string; p_week: string }; Returns: undefined }
+      queue_milestone_notice: { Args: {p_contract:string;p_milestone:string;p_due:string;p_kind:string;p_title:string;p_body:string}; Returns:undefined }
+      milestone_notice_recipient: { Args: {p_contract:string;p_user:string;p_overdue:boolean}; Returns:boolean }
       report_email_recipient: { Args: { p_contract: string; p_user: string }; Returns: boolean }
       portal_notification_feed: { Args: { p_filter?: string; p_page?: number; p_limit?: number }; Returns: import('./notifications').NotificationFeed }
       mark_all_portal_notifications_read: { Args: { p_through: number }; Returns: undefined }

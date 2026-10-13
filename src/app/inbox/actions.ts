@@ -13,10 +13,9 @@ import {
   loadProfile,
   resolveReplyProfile,
 } from '@/lib/upwork/profiles'
-import { syncAllProfiles } from '@/lib/upwork/sync'
+import { syncAllProfiles, resolveDirections } from '@/lib/upwork/sync'
 import { mcpTransport } from '@/lib/upwork/transport-mcp'
 import { MESSAGE_MAX_LENGTH, UpworkPolicyError, type PendingUpload } from '@/lib/upwork/types'
-import { inferDirection } from '@/lib/upwork/direction'
 import { countedWaitSeconds, waitLevel } from '@/lib/wait'
 import { can } from '@/lib/permissions'
 import type { Message } from '@/lib/upwork/types'
@@ -89,6 +88,7 @@ export async function syncThread(roomId: string) {
       .maybeSingle()
 
     const messages = await resolveDirections(fetched, {
+      roomId,
       roomName: roomRow?.room_name ?? null,
       lastVisitedAt: roomRow?.last_visited_at ?? null,
     })
@@ -289,40 +289,6 @@ export async function addNote(roomId: string, body: string) {
  * give us. See lib/upwork/direction.ts — every result records how it was
  * decided so the UI never presents an inference as a fact.
  */
-async function resolveDirections(
-  messages: Message[],
-  room: { roomName: string | null; lastVisitedAt: string | null },
-): Promise<Message[]> {
-  if (messages.length === 0) return messages
-
-  const supabase = createAdminClient()
-  const { data: sent } = await supabase
-    .from('sent_messages')
-    .select('body_sha')
-    .eq('room_id', messages[0]!.roomId)
-
-  const sentHashes = new Set((sent ?? []).map((s) => s.body_sha as string))
-
-  return messages.map((message) => {
-    if (message.isSystem) return message
-
-    const { direction, source } = inferDirection({
-      body: message.body,
-      sentAt: message.sentAt,
-      sentFromPortal: Boolean(message.body) && sentHashes.has(bodySha(message.body!)),
-      roomName: room.roomName,
-      lastVisitedAt: room.lastVisitedAt,
-    })
-
-    return {
-      ...message,
-      direction,
-      directionSource: source,
-      isOutbound: direction === 'outbound',
-    }
-  })
-}
-
 /** Stable digest of a message body, used to match our sends back to Upwork's copy. */
 function bodySha(body: string): string {
   return createHash('sha256').update(body.trim()).digest('hex')
@@ -385,6 +351,7 @@ function toMessageRow(message: Message) {
     is_system: message.isSystem,
     body: message.body,
     attachments: message.attachments,
+    mention_targets: message.mentionTargets ?? [],
     sent_at: message.sentAt,
     edited_at: message.editedAt,
     fetched_at: new Date().toISOString(),
@@ -599,6 +566,12 @@ export async function correctDirection(
   if (accessError) return { error: accessError }
   const supabase = await createClient()
 
+  if (!['inbound','outbound'].includes(direction)) return {error:'Choose client or team.'}
+  const {data:message,error:messageError}=await supabase.from('up_messages').select('story_id,room_id,direction_source')
+    .eq('story_id',storyId).eq('room_id',roomId).maybeSingle()
+  if(messageError || !message) return {error:'This message is unavailable. Refresh this conversation.'}
+  if(message.direction_source==='portal_send' || message.direction_source==='upwork_sender') return {error:'The sender is already verified.'}
+
   const { error } = await supabase.from('message_directions').upsert(
     { story_id: storyId, room_id: roomId, direction, set_by: user.id },
     { onConflict: 'story_id' },
@@ -623,6 +596,7 @@ export async function correctDirection(
       is_outbound: direction === 'outbound',
     })
     .eq('story_id', storyId)
+    .eq('room_id', roomId)
 
   await logActivity({
     actorId: user.id,

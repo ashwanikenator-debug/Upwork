@@ -532,7 +532,7 @@ async function syncNextLastWeekDay(
   }
 }
 
-async function resolveDirections(
+export async function resolveDirections(
   messages: Message[],
   room: { roomId: string; roomName: string | null; lastVisitedAt: string | null },
 ): Promise<Message[]> {
@@ -558,12 +558,11 @@ async function resolveDirections(
 
   const perMessage = messages.map((message) => {
     if (message.isSystem) return message
+    // Current Upwork responses name the side. Never replace it with a guess.
+    if (message.directionSource === 'upwork_sender') return message
 
-    // Upwork names no sender on a message, but since Aug 2026 it names the
-    // uploader on an attached file. That is the only certain attribution the
-    // messaging API offers, and it is worth taking ahead of every guess below:
-    // measured on live data, 153 client messages were being shown as ours while
-    // their own attachments said plainly who sent them.
+    // Legacy payloads may only identify the attachment uploader. Keep that
+    // fallback below the current explicit sender-side signal.
     const uploader = uploaderUserId(message.attachments)
     if (uploader) {
       const mine = ourUpworkIds.has(uploader)
@@ -835,6 +834,7 @@ function toMessageRow(message: Message) {
     is_system: message.isSystem,
     body: message.body,
     attachments: message.attachments,
+    mention_targets: message.mentionTargets ?? [],
     sent_at: message.sentAt,
     edited_at: message.editedAt,
     fetched_at: new Date().toISOString(),

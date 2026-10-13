@@ -60,11 +60,28 @@ export function InboxWorkspace({ userId, details = false, children }: { userId: 
   }, [])
   const widths = fitWorkspace({ ...layout, ...preview }, size.width, details && size.wide)
   const style = { '--inbox-list-width': `${widths.listWidth}px`, '--inbox-details-width': `${widths.detailsWidth || layout.detailsWidth}px` } as CSSProperties
-  return <div ref={root} style={style} className={`relative grid h-full min-h-0 lg:grid-cols-[var(--inbox-list-width)_minmax(0,1fr)] ${details ? 'xl:grid-cols-[var(--inbox-list-width)_minmax(0,1fr)_var(--inbox-details-width)]' : ''} ${preview ? 'select-none' : ''}`}>
+  return <div ref={root} style={style} className={`relative grid h-full min-h-0 lg:grid-cols-[var(--inbox-list-width)_minmax(0,1fr)] ${details && !layout.detailsHidden ? 'xl:grid-cols-[var(--inbox-list-width)_minmax(0,1fr)_var(--inbox-details-width)]' : ''} ${preview ? 'select-none' : ''}`}>
     {children}
     <ResizeDivider panel="list" value={widths.listWidth} min={280} max={widths.listMax} onPreview={setPreview} onCommit={update} />
-    {details && <ResizeDivider panel="details" value={widths.detailsWidth} min={240} max={widths.detailsMax} onPreview={setPreview} onCommit={update} />}
+    {details && !layout.detailsHidden && <ResizeDivider panel="details" value={widths.detailsWidth} min={240} max={widths.detailsMax} onPreview={setPreview} onCommit={update} />}
   </div>
+}
+
+export function ToggleConversationDetails({ userId }: { userId: string }) {
+  const { layout, update } = useLayout(userId)
+  return <button type="button" aria-controls="conversation-details-panel" aria-expanded={!layout.detailsHidden}
+    onClick={() => update({ detailsHidden: !layout.detailsHidden })}
+    className="hidden shrink-0 rounded border border-line px-2.5 py-1.5 text-xs text-soft hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent xl:block">
+    {layout.detailsHidden ? 'Show details' : 'Hide details'}
+  </button>
+}
+
+export function ConversationDetailsPanel({ userId, children }: { userId: string; children: ReactNode }) {
+  const { layout } = useLayout(userId)
+  return <aside id="conversation-details-panel" hidden={layout.detailsHidden}
+    className={`hidden min-h-0 space-y-3 overflow-y-auto border-l border-line bg-surface p-3 ${layout.detailsHidden ? '' : 'xl:block'}`}>
+    {children}
+  </aside>
 }
 
 function ResizeDivider({ panel, value, min, max, onPreview, onCommit }: {

@@ -1,8 +1,8 @@
 /**
  * Working out which side a message came from.
  *
- * Upwork tells us nothing about the sender, so this infers it from what is
- * available. Every result carries its source so the UI can distinguish a fact
+ * Current Upwork payloads identify the sender side. Legacy payloads may need
+ * inference. Every result carries its source so the UI can distinguish a fact
  * from a strong guess — showing an inference as certain would be worse than
  * showing nothing.
  */
@@ -10,6 +10,7 @@
 export type Direction = 'outbound' | 'inbound' | 'unknown'
 export type DirectionSource =
   | 'portal_send'
+  | 'upwork_sender'
   /** A person told us. Outranks everything the portal could work out itself. */
   | 'corrected'
   /** Upwork named the uploader of an attached file. Not a guess. */
@@ -33,7 +34,7 @@ export type DirectionSource =
 export type DirectionConfidence = 'certain' | 'strong' | 'inferred'
 
 export function directionConfidence(source: DirectionSource): DirectionConfidence {
-  if (source === 'portal_send' || source === 'corrected' || source === 'attachment_author') {
+  if (source === 'portal_send' || source === 'corrected' || source === 'attachment_author' || source === 'upwork_sender') {
     return 'certain'
   }
   if (source === 'alternation') return 'inferred'
@@ -41,6 +42,22 @@ export function directionConfidence(source: DirectionSource): DirectionConfidenc
 }
 
 export type DirectionResult = { direction: Direction; source: DirectionSource }
+
+/** Never position a bubble as a person's words based on timing or text guesses. */
+export function displayedDirection(direction: Direction, source: string | null): Direction {
+  return source === 'portal_send' || source === 'corrected' || source === 'attachment_author' || source === 'upwork_sender'
+    ? direction : 'unknown'
+}
+
+/** Upwork's current MCP schema explicitly distinguishes client and freelancer.
+ * Organization IDs and from_self=false do NOT identify the opposite side. */
+export function upworkSenderDirection(node: Record<string, unknown>): DirectionResult {
+  if (node.from_side === 'client') return { direction: 'inbound', source: 'upwork_sender' }
+  if (node.from_side === 'freelancer' || node.from_self === true) {
+    return { direction: 'outbound', source: 'upwork_sender' }
+  }
+  return { direction: 'unknown', source: null }
+}
 
 /**
  * The other participant's display name, as Upwork reports it on the room.

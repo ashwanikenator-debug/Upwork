@@ -3,6 +3,7 @@ import test from 'node:test'
 import { EMPTY_FEED, newUnreadAlerts, notificationHref, notificationTitle, readWatermark, type PortalNotification } from './notifications.ts'
 const alert:PortalNotification={id:'a',user_id:'u',contract_id:'contract & #/1',activation_version:1,kind:'activated',created_at:'2026-10-01',read_at:null,sequence_id:10,event_key:null,actor_id:null,title:null,body:null,href:null,action_required:true}
 test('notification URLs encode contracts and reject arbitrary or external hrefs',()=>{
+  assert.equal(notificationHref({...alert,kind:'client_message',room_id:'room_a/b?c'}),'/inbox/room_a%2Fb%3Fc')
   assert.equal(notificationHref(alert),'/workload?project=contract%20%26%20%23%2F1#projects')
   assert.equal(notificationHref({...alert,contract_id:null,href:'https://evil.example'}),'/workload')
   assert.equal(notificationHref({...alert,contract_id:null,href:'/team?member=11111111-1111-1111-1111-111111111111'}),'/team?member=11111111-1111-1111-1111-111111111111')

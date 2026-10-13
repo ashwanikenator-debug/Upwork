@@ -9,11 +9,20 @@ test('layout defaults and corrupt saved preferences are safe', () => {
 
 test('saved user widths and hidden navigation restore with bounds', () => {
   assert.deepEqual(readWorkspaceLayout('{"menuHidden":true,"listWidth":420,"detailsWidth":280}'), {
-    menuHidden: true, listWidth: 420, detailsWidth: 280,
+    menuHidden: true, detailsHidden: false, listWidth: 420, detailsWidth: 280,
   })
   assert.deepEqual(readWorkspaceLayout('{"listWidth":9999,"detailsWidth":-1}'), {
-    menuHidden: false, listWidth: 560, detailsWidth: 240,
+    menuHidden: false, detailsHidden: false, listWidth: 560, detailsWidth: 240,
   })
+})
+
+test('details toggle persists independently and gives its width back to messages', () => {
+  const layout = readWorkspaceLayout('{"detailsHidden":true,"detailsWidth":400}')
+  assert.equal(layout.detailsHidden, true)
+  assert.equal(layout.menuHidden, false)
+  assert.equal(fitWorkspace(layout, 1400, true).detailsWidth, 0)
+  assert.equal(fitWorkspace({ ...layout, detailsHidden: false }, 1400, true).detailsWidth, 400)
+  assert.equal(readWorkspaceLayout('{"detailsHidden":"true"}').detailsHidden, false)
 })
 
 test('desktop fitting leaves message space when navigation or window changes', () => {

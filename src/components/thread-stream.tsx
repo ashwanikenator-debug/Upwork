@@ -3,7 +3,7 @@ import { MessageText } from '@/components/message-text'
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { formatDateTime } from '@/lib/format'
 import { identityStyle } from '@/lib/identity'
-import { directionConfidence, type DirectionSource } from '@/lib/upwork/direction'
+import { displayedDirection, directionConfidence, type DirectionSource } from '@/lib/upwork/direction'
 import { isUpworkPlaceholder } from '@/lib/upwork/text'
 import {
   formatBytes,
@@ -42,6 +42,7 @@ export type StreamMessage = {
   sent_at: string | null
   is_system: boolean | null
   author_id: string | null
+  author_name?: string | null
   direction: 'inbound' | 'outbound' | 'unknown'
   direction_source: string | null
 }
@@ -51,14 +52,6 @@ export type StreamNote = {
   body: string
   created_at: string
   author_id: string | null
-}
-
-const SOURCE_EXPLANATION: Record<string, string> = {
-  mention: 'Worked out: this message addresses the client by name, and nobody addresses themselves.',
-  visit_window: 'Worked out: this arrived after the profile last opened the conversation.',
-  burst: 'Worked out: sent seconds after a message whose side is known — the same person still typing.',
-  alternation:
-    'Approximate: Upwork does not report who sent a message, so this side comes from the conversation’s turn-taking. It can be wrong when one party sends twice with no reply between.',
 }
 
 export function ThreadStream({
@@ -162,7 +155,9 @@ function MessageRow({
 
   const files = parseAttachments(message.attachments)
   const text = isUpworkPlaceholder(message.body) ? null : message.body
-  const mine = message.direction === 'outbound'
+  const direction = displayedDirection(message.direction, message.direction_source)
+  const unknown = direction === 'unknown'
+  const mine = direction === 'outbound'
   const source = message.direction_source as DirectionSource
   const confidence = directionConfidence(source)
   const certain = mine && confidence === 'certain'
@@ -173,13 +168,13 @@ function MessageRow({
       style={mine ? identityStyle(actingProfile?.id) : undefined}
       className={[
         'my-1.5 flex max-w-[86%] flex-col gap-1',
-        mine ? 'ml-auto items-end' : 'items-start',
+        unknown ? 'mx-auto items-center' : mine ? 'ml-auto items-end' : 'items-start',
       ].join(' ')}
     >
       <div
         className={[
           'rounded-[12px] border px-3.5 py-2.5 text-[13.5px] leading-relaxed',
-          mine
+          unknown ? 'border-dashed border-line-strong bg-sunk' : mine
             ? 'rounded-br-[4px] border-accent/25 bg-accent-tint'
             : 'rounded-bl-[4px] border-line bg-surface',
         ].join(' ')}
@@ -214,29 +209,20 @@ function MessageRow({
                 <span className="font-semibold text-soft">{actingProfile.label}</span>
               </>
             )}
-            {!typedBy && <span className="font-semibold text-soft">Your side</span>}
+            {!typedBy && <span className="font-semibold text-soft">{message.author_name || 'Your side'}</span>}
           </>
-        ) : message.direction === 'inbound' ? (
-          <span className="font-semibold text-soft">{clientName}</span>
+        ) : direction === 'inbound' ? (
+          <span className="font-semibold text-soft">{message.author_name || clientName}</span>
         ) : (
-          <span title="Upwork returned no sender and nothing in the thread settled it.">
+          <span title="Upwork returned no verified sender. Timing and turn-taking do not identify a person.">
             Sender unclear
           </span>
         )}
 
         {/* Only where the side was guessed. A message the portal recorded
             sending is not up for debate. */}
-        {!readOnly && confidence !== 'certain' && (
-          <CorrectDirection storyId={message.story_id} roomId={roomId} currentlyOutbound={mine} />
-        )}
-
-        {message.direction !== 'unknown' && confidence !== 'certain' && (
-          <span
-            className={confidence === 'inferred' ? 'text-warn' : ''}
-            title={SOURCE_EXPLANATION[source ?? ''] ?? 'Worked out from the conversation.'}
-          >
-            · {confidence === 'inferred' ? 'approximate' : 'worked out'}
-          </span>
+        {!readOnly && (unknown || source === 'corrected') && (
+          <CorrectDirection storyId={message.story_id} roomId={roomId} direction={direction} />
         )}
 
         <span className="tabular">· {formatDateTime(message.sent_at, '')}</span>

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { clientMentionTargets } from '@/lib/client-mentions'
 
 import { AppShell } from '@/components/app-shell'
 import { AutoPull } from '@/components/auto-pull'
@@ -12,7 +13,7 @@ import { DraftComposer } from '@/components/draft-composer'
 import { FollowUp } from '@/components/follow-up'
 import { JobPost } from '@/components/job-post'
 import { ConversationList } from '@/components/conversation-list'
-import { InboxWorkspace } from '@/components/workspace-layout'
+import { InboxWorkspace, ToggleConversationDetails, ConversationDetailsPanel } from '@/components/workspace-layout'
 import { MessageScroller } from '@/components/message-scroller'
 import { WaitMeter } from '@/components/wait-meter'
 import { WaiveReply } from '@/components/waive-reply'
@@ -106,7 +107,7 @@ export default async function ThreadPage({
       supabase
         .from('up_messages')
         .select(
-          'story_id, author_name, is_outbound, is_system, body, attachments, sent_at, author_id, direction, direction_source',
+          'story_id, author_name, is_outbound, is_system, body, attachments, sent_at, author_id, direction, direction_source, mention_targets',
         )
         .eq('room_id', roomId)
         .order('sent_at', { ascending: true })
@@ -365,6 +366,7 @@ export default async function ThreadPage({
             {/* Below 1280px the context column is hidden, so this is the only
                 route to follow-ups, assignment and access. */}
             <DetailsSheet>{contextPanels}</DetailsSheet>
+            <ToggleConversationDetails userId={user.id} />
           </header>
 
           {/* The wait banner. Names who opened it and did not answer, because
@@ -391,7 +393,8 @@ export default async function ThreadPage({
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Opening a conversation is the request — nobody should have to ask
                 twice for the messages they just clicked on. */}
-            <AutoPull roomId={roomId} hasMessages={(messages ?? []).length > 0} />
+            <AutoPull roomId={roomId} hasMessages={(messages ?? []).length > 0}
+              needsSenderRefresh={(messages ?? []).some(m => !m.is_system && ['alternation','burst','visit_window','mention'].includes(m.direction_source ?? ''))} />
 
             <MessageScroller>
               <ThreadStream
@@ -417,6 +420,7 @@ export default async function ThreadPage({
               <p className="rounded border bg-sunk p-3 text-sm text-soft">Secondary · view only. You can follow this conversation; its hours belong to the primary assignee. Ask your team lead to change the primary if you need to work on it.</p>
             ) : canSend ? (
               <Composer
+                clientMentions={clientMentionTargets(messages??[],room.room_name)}
                 roomId={roomId}
                 canSend
                 blockedReason={null}
@@ -425,6 +429,7 @@ export default async function ThreadPage({
               />
             ) : requiresApproval && canDraft ? (
               <DraftComposer
+                clientMentions={clientMentionTargets(messages??[],room.room_name)}
                 roomId={roomId}
                 approvers={approvers}
                 reason="Your team-member role prepares replies for a team lead, manager, or owner to review. You cannot send directly."
@@ -440,18 +445,17 @@ export default async function ThreadPage({
             )}
 
             <p className="mt-2 text-[11px] text-faint">
-              Upwork does not name the sender. Replies sent from this portal are exact; everything
-              else is worked out from the conversation and labelled — <em>approximate</em> where it
-              rests on turn-taking rather than a signal we can trust.
+              Confirmed client messages appear on the left; confirmed team replies on the right.
+              When Upwork provides no sender, the message stays neutral until its sender is confirmed.
             </p>
           </div>
         </div>
 
         {/* Context. First column to go when the viewport narrows — you can work
             without it, and you cannot work without the thread. */}
-        <aside className="hidden min-h-0 space-y-3 overflow-y-auto border-l border-line bg-surface p-3 xl:block">
+        <ConversationDetailsPanel userId={user.id}>
           {contextPanels}
-        </aside>
+        </ConversationDetailsPanel>
       </InboxWorkspace>
     </AppShell>
   )

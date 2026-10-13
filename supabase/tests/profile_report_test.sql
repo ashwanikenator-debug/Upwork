@@ -33,8 +33,8 @@ set role anon;
 select pg_temp.check('anonymous cannot see report grants',(select count(*) from public.profile_report_access),0::bigint);
 reset role;
 
-insert into public.up_contracts(contract_id,org_uid,title,status,contract_type,started_at,fetched_at)
-values('report_test','org1','Zero-hours test','ACTIVE','HOURLY',now()-interval '1 year',now());
+insert into public.up_contracts(contract_id,org_uid,title,status,contract_type,weekly_hours_limit,started_at,fetched_at)
+values('report_test','org1','Zero-hours test','ACTIVE','HOURLY',20,now()-interval '1 year',now());
 insert into public.up_rooms(room_id,org_uid,contract_id) values('report_room','org1','report_test');
 insert into public.room_profiles(room_id,profile_id) values('report_room','aaaaaaaa-0000-0000-0000-000000000001');
 insert into public.project_assignments(contract_id,assigned_to,manager_id) values('report_test','44444444-4444-4444-4444-444444444444','33333333-3333-3333-3333-333333333333');

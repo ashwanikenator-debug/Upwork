@@ -11,6 +11,7 @@ import {
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { MessageEditor } from '@/components/message-editor'
 import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
+import type { ClientMention } from '@/lib/client-mentions'
 
 /**
  * Writing into a conversation — either to the client, or to the team.
@@ -43,6 +44,7 @@ export function Composer({
   blockedReason,
   actingProfile,
   senderName,
+  clientMentions,
 }: {
   roomId: string
   canSend: boolean
@@ -51,6 +53,7 @@ export function Composer({
   actingProfile?: { id: string; label: string } | null
   /** The current member, recorded internally against whatever they send. */
   senderName?: string
+  clientMentions?: ClientMention[]
 }) {
   const [mode, setMode] = useState<'reply' | 'note'>(canSend ? 'reply' : 'note')
   const [body, setBody] = useState('')
@@ -162,6 +165,7 @@ export function Composer({
       )}
 
       <MessageEditor
+        clientMentions={isNote ? undefined : clientMentions}
         value={body}
         onChange={setBody}
         disabled={pending}
