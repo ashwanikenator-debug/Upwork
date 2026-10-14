@@ -165,6 +165,13 @@ services:
       REPORT_SMTP_USER: ${REPORT_SMTP_USER:-}
       REPORT_SMTP_PASS: ${REPORT_SMTP_PASS:-}
       REPORT_SMTP_FROM: ${REPORT_SMTP_FROM:-}
+      # Separate opt-in: welcome emails must not enable queued report alerts.
+      ACCOUNT_EMAIL_ENABLED: ${ACCOUNT_EMAIL_ENABLED:-false}
+      ACCOUNT_SMTP_HOST: ${ACCOUNT_SMTP_HOST:-gator4120.hostgator.com}
+      ACCOUNT_SMTP_PORT: ${ACCOUNT_SMTP_PORT:-465}
+      ACCOUNT_SMTP_USER: ${ACCOUNT_SMTP_USER:-no-reply@softtrix.com}
+      ACCOUNT_SMTP_PASS: ${ACCOUNT_SMTP_PASS:-}
+      ACCOUNT_SMTP_FROM: ${ACCOUNT_SMTP_FROM:-no-reply@softtrix.com}
       # Secret path segment for the no-login status board at /status/<token>.
       # Optional: unset means the board 404s and does not exist.
       STATUS_BOARD_TOKEN: ${STATUS_BOARD_TOKEN:-}

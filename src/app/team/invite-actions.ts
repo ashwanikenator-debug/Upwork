@@ -12,13 +12,15 @@ import type { AppRole } from '@/lib/database.types'
 import { normalizeWhatsAppPhone } from '@/lib/phone'
 
 import { inviteSchema } from '@/lib/member-invites'
+import { sendAccountWelcome } from '@/lib/account-email-server'
 
 /**
  * Creates a portal account. Self-hosted GoTrue runs with signup disabled, so
  * this admin path is the only way in — which is what we want for an internal
  * tool: no open registration surface on a public hostname.
  *
- * Returns a one-time password to hand over. No SMTP is involved anywhere.
+ * Sends individual credentials after provisioning when welcome email is enabled.
+ * Returns credentials to the authorized creator as a manual delivery fallback.
  */
 export async function inviteMember(input: { email: string; fullName: string; role: AppRole; whatsappPhone?: string; leadId?: string; managerId?: string }) {
   const actor = await requireCapability('team:manage')
@@ -37,7 +39,7 @@ export async function inviteMember(input: { email: string; fullName: string; rol
     return { error: 'Only an owner can create another owner' }
   }
 
-  // 18 random bytes → 24 base64url chars. Handed over once, changed on first use.
+  // 18 random bytes → 24 base64url chars. No mandatory password reset.
   const tempPassword = randomBytes(18).toString('base64url')
 
   const supabase = createAdminClient()
@@ -56,7 +58,7 @@ export async function inviteMember(input: { email: string; fullName: string; rol
   const { data, error } = await supabase.auth.admin.createUser({
     email,
     password: tempPassword,
-    email_confirm: true, // no SMTP available, so confirm on creation
+    email_confirm: true, // admin-created accounts do not require a signup confirmation
     user_metadata: { full_name: fullName },
   })
 
@@ -74,20 +76,21 @@ export async function inviteMember(input: { email: string; fullName: string; rol
     p_manager_id: managerId || null,
   })
 
+  const emailStatus = await sendAccountWelcome({ email, fullName, password: tempPassword }, !roleError)
   await logActivity({
     actorId: actor.id,
     action: 'team.member_invited',
     targetType: 'user',
     targetId: data.user.id,
-    payload: { email, role, leadId, managerId },
+    payload: { email, role, leadId, managerId, welcome_email_status: emailStatus },
     succeeded: !roleError,
     error: roleError?.message,
   })
 
   revalidatePath('/team')
   revalidatePath('/workload')
-  // The account already exists: preserve its one-time credentials if provisioning needs repair.
-  return { ok: true, tempPassword, email, notice: roleError ? 'Account created, but role, phone and reporting setup failed. Review these details in Team before sharing login details or granting access.' : undefined }
+  // The account already exists: mail failure must not cause another creation attempt.
+  return { ok: true, tempPassword, email, emailStatus, notice: roleError ? 'Account created, but role, phone and reporting setup failed. Review these details in Team before sharing login details or granting access.' : undefined }
 }
 
 export async function changeTeamLeadManager(userId: string, managerId: string) {

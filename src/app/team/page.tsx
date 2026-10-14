@@ -9,6 +9,7 @@ import { requireUser } from '@/lib/auth'
 import { can } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import type { DirectoryMember } from '@/lib/team-directory'
+import { accountMailReady } from '@/lib/account-email-server'
 
 async function allRows<T>(query: (from:number,to:number)=>PromiseLike<{data:T[]|null;error:{message:string}|null}>) {
   const rows:T[]=[]
@@ -54,7 +55,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{mem
     <PageHead title="Team" meta="Your people, reporting lines and access. Everything in one place." />
     <div className="mb-5 flex flex-wrap items-start justify-end gap-3 [&>section]:basis-full [&>button]:rounded-lg">
       <Link href="/workload" className={`${buttonClass()} !rounded-lg`}>View team workload →</Link>
-      <InviteMember canCreateOwner={can(user,'roles:manage')} leads={leads} managers={managers} />
+      <InviteMember canCreateOwner={can(user,'roles:manage')} leads={leads} managers={managers} emailReady={accountMailReady()} />
     </div>
     <TeamDirectory key={initialMemberId ?? 'directory'} members={members} viewerId={user.id} initialMemberId={initialMemberId} canManageRoles={can(user,'roles:manage')} reportingAvailable={!reporting.error} accessAvailable={!grants.error && !profiles.error && !assignments.error} />
     {!reporting.error && <details className="mt-5 rounded-xl border bg-surface p-4">

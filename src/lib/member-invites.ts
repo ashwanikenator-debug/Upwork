@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { normalizeWhatsAppPhone } from './phone.ts'
+import type { AccountEmailStatus } from './account-email.ts'
 
 export const MAX_INVITE_ROWS = 20
 export const inviteSchema = z.object({
@@ -15,9 +16,9 @@ export const inviteSchema = z.object({
   message: 'Choose this team lead’s manager.', path: ['managerId'],
 })
 export type InviteInput = z.input<typeof inviteSchema>
-export type InviteResult = { error?: string; ok?: boolean; tempPassword?: string; email?: string; notice?: string }
+export type InviteResult = { error?: string; ok?: boolean; tempPassword?: string; email?: string; notice?: string; emailStatus?: AccountEmailStatus }
 export type RowResult =
-  | { kind: 'created'; email: string; tempPassword: string; notice?: string }
+  | { kind: 'created'; email: string; tempPassword: string; notice?: string; emailStatus?: AccountEmailStatus }
   | { kind: 'error' | 'uncertain'; error: string }
 export type InviteRow = InviteInput & { id: string; result?: RowResult }
 export const pendingInviteRows = (rows: InviteRow[]) => rows.filter((r) => !r.result || r.result.kind === 'error')
@@ -52,7 +53,7 @@ export async function runInviteRows(rows: InviteRow[], create: (input: InviteInp
     try {
       const result = await create({ email: row.email, fullName: row.fullName, whatsappPhone: row.whatsappPhone, role: row.role, leadId: row.role === 'team_member' ? row.leadId : '', managerId: row.role === 'team_lead' ? row.managerId : '' })
       if (result.ok && result.tempPassword && result.email) {
-        onResult(row.id, { kind: 'created', email: result.email, tempPassword: result.tempPassword, notice: result.notice })
+        onResult(row.id, { kind: 'created', email: result.email, tempPassword: result.tempPassword, notice: result.notice, ...(result.emailStatus ? { emailStatus: result.emailStatus } : {}) })
       } else if (result.error) {
         onResult(row.id, { kind: 'error', error: result.error })
       } else throw new Error('Unconfirmed response')

@@ -6,10 +6,11 @@ import type { AppRole } from '@/lib/database.types'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
 import { MAX_INVITE_ROWS, pendingInviteRows, runInviteRows, validateInviteRows, type InviteRow } from '@/lib/member-invites'
 import { buttonClass, inputClass } from './ui'
+import { ACCOUNT_EMAIL_STATUS } from '@/lib/account-email'
 
 const newRow = (id: string): InviteRow => ({ id, email: '', fullName: '', whatsappPhone: '+91 ', role: 'team_member' })
 
-export function InviteMember({ canCreateOwner, leads, managers }: { canCreateOwner: boolean; leads: { id: string; name: string }[]; managers: { id: string; name: string }[] }) {
+export function InviteMember({ canCreateOwner, leads, managers, emailReady = false }: { canCreateOwner: boolean; leads: { id: string; name: string }[]; managers: { id: string; name: string }[]; emailReady?: boolean }) {
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<InviteRow[]>([newRow('first')])
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -66,8 +67,9 @@ export function InviteMember({ canCreateOwner, leads, managers }: { canCreateOwn
       }} className={buttonClass('quiet', 'sm')}>Close</button>
     </div>
     <p className="mt-2 text-xs text-soft">Use Add more for another person, then Create members once. Up to {MAX_INVITE_ROWS} people per batch. Each account gets its own password and Activity entry.</p>
+    <p className={`mt-2 text-xs ${emailReady ? 'text-soft' : 'text-warn'}`}>{emailReady ? 'Each successfully configured account receives an individual welcome email with its login details. No password change is required on first login. Check each delivery status below.' : 'Automatic welcome emails are not enabled or fully configured. Created accounts will still work; share each person’s login details privately.'}</p>
     {confirmClose && <div role="alert" className="mt-3 rounded border border-warn p-3 text-sm">
-      Closing clears the entered details and any one-time passwords shown here. Copy each password privately to the correct person first. Created accounts will remain.
+      Closing clears the entered details and generated passwords shown here. If email was not accepted, copy the login details for private sharing first. Created accounts will remain.
       <div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={close} className={buttonClass('danger', 'sm')}>Clear form and close</button><button type="button" onClick={() => setConfirmClose(false)} className={buttonClass('quiet', 'sm')}>Keep open</button></div>
     </div>}
     <form onSubmit={submit} noValidate className="mt-4 space-y-3">
@@ -104,12 +106,13 @@ export function InviteMember({ canCreateOwner, leads, managers }: { canCreateOwn
           {row.result?.kind === 'created' && <div className="mt-3 rounded bg-ok/10 p-3">
             {row.result.notice && <p role="alert" className="mb-2 text-sm text-stop">{row.result.notice}</p>}
             <p className="break-all text-sm font-medium">Created: {row.result.email}</p>
-            <p className="mt-1 text-xs text-soft">One-time password—copy before leaving. Share only with this member; change it under Account after sign-in. Project/chat access is assigned separately.</p>
+            {row.result.emailStatus && <p role="status" className={`mt-1 text-xs ${row.result.emailStatus === 'accepted' ? 'text-soft' : 'text-warn'}`}>{ACCOUNT_EMAIL_STATUS[row.result.emailStatus]}</p>}
+            <p className="mt-1 text-xs text-soft">Generated password—available here until you leave. Share only with this member. No password change is required on first login. Project/chat access is assigned separately.</p>
             <code className="mt-2 block break-all rounded bg-surface p-2 text-sm">{row.result.tempPassword}</code>
             <button type="button" className={`${buttonClass('quiet', 'sm')} mt-2`} onClick={async () => {
               if (row.result?.kind !== 'created') return
               try {
-                await navigator.clipboard.writeText(`Portal: ${window.location.origin}\nEmail: ${row.result.email}\nPassword: ${row.result.tempPassword}\n\nChange your password under Account after sign-in. Your assigned project chats will appear in Inbox.`)
+                await navigator.clipboard.writeText(`Portal: ${window.location.origin}/login\nEmail: ${row.result.email}\nPassword: ${row.result.tempPassword}\n\nKeep these login details private. Your assigned project chats will appear in Inbox.`)
                 setCopyStatus((s) => ({ ...s, [row.id]: 'Copied. Share privately with this member only.' }))
               } catch { setCopyStatus((s) => ({ ...s, [row.id]: 'Copy unavailable. Select and copy the password manually.' })) }
             }}>Copy login details</button>
