@@ -8,7 +8,7 @@ type Node = { type: string; props: Record<string,unknown> }
 const code = ts.transpileModule(readFileSync(new URL('../components/approval-card.tsx',import.meta.url),'utf8'),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
 }).outputText
-function editor(fail = false) {
+function editor(fail = false, body = 'Original draft') {
   const state: unknown[] = []; let cursor=0
   const sent: unknown[][]=[]; let transition: Promise<void> = Promise.resolve()
   const exports: { ApprovalCard?: (props:Record<string,unknown>)=>Node } = {}
@@ -21,7 +21,7 @@ function editor(fail = false) {
     '@/components/message-editor':{MessageEditor:'message-editor'}, '@/components/message-text':{MessageText:'message-text'},
   }
   runInNewContext(code,{exports,require:(id:string)=>mocks[id]})
-  const props={draftId:'draft',body:'Original draft',note:null,error:null,createdAt:'2026-10-01',authorName:'Member',roomName:'Client',roomTopic:null,roomHref:'/inbox/test'}
+  const props={draftId:'draft',body,note:null,error:null,createdAt:'2026-10-01',authorName:'Member',roomName:'Client',roomTopic:null,roomHref:'/inbox/test'}
   function render() {cursor=0;return exports.ApprovalCard!(props)}
   function nodes(value:unknown):Node[] {
     if(Array.isArray(value))return value.flatMap(nodes)
@@ -59,4 +59,32 @@ test('failed sending retains edited text and displays the error',async()=>{
   const h=editor(true);h.click('Edit message');h.change('Keep these edits')
   h.click('Approve & send edited message');await h.done()
   assert.equal(h.textarea().props.value,'Keep these edits');assert.ok(h.text(h.render()).includes('Test failure'))
+})
+
+test('long approval draft and edit content scroll independently of decision controls',()=>{
+  const body='Long draft line\n'.repeat(600)
+  const h=editor(false,body)
+  for(const editing of [false,true]) {
+    if(editing)h.click('Edit message')
+    const region=h.nodes(h.render()).find(n=>n.props['aria-label']==='Draft review content')!
+    assert.equal(region.props.tabIndex,0)
+    assert.match(String(region.props.className),/max-h-\[min\(45dvh,24rem\)\]/)
+    assert.match(String(region.props.className),/overflow-y-auto/)
+    assert.ok(!h.nodes(region).some(n=>n.type==='button'))
+    assert.ok(h.button('Approve & send'))
+    assert.ok(h.button('Decline'))
+  }
+  assert.equal(h.textarea().props.value,body)
+  assert.match(String(h.textarea().props.className),/max-h-\[30dvh\]/)
+  assert.equal(h.sent.length,0)
+})
+
+test('pending drafts belong to the conversation scroller, not the fixed composer',()=>{
+  const page=readFileSync(new URL('../app/inbox/[roomId]/page.tsx',import.meta.url),'utf8')
+  const start=page.indexOf('<MessageScroller>')
+  const end=page.indexOf('</MessageScroller>',start)
+  assert.ok(start>=0 && end>start)
+  assert.match(page.slice(start,end),/<PendingDrafts/)
+  assert.doesNotMatch(page.slice(end),/<PendingDrafts/)
+  assert.match(page.slice(end),/max-h-\[50dvh\].*overflow-y-auto/)
 })

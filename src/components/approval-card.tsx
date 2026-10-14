@@ -95,7 +95,7 @@ export function ApprovalCard({
   }
 
   return (
-    <article className="rounded-[--radius] border bg-surface p-4">
+    <article className="min-w-0 rounded-[--radius] border bg-surface p-4">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <Link href={roomHref} className="text-sm font-medium underline-offset-2 hover:underline">
           {roomName}
@@ -106,15 +106,19 @@ export function ApprovalCard({
         </span>
       </div>
 
-      {editing ? <div className="mt-3">
+      {/* Keep long drafts, original text and previews inside a keyboard-scrollable
+          review area. Decision controls deliberately stay outside this viewport. */}
+      <div role="region" aria-label="Draft review content" tabIndex={0}
+        className="mt-3 max-h-[min(45dvh,24rem)] overflow-y-auto break-words rounded-[--radius-sm] focus-visible:outline-2 focus-visible:outline-action">
+      {editing ? <div>
         <label htmlFor={`review-${draftId}`} className="text-sm font-medium">Message to send to the client</label>
         <MessageEditor id={`review-${draftId}`} value={reviewBody} onChange={setReviewBody}
           disabled={blocked} rows={12} maxLength={MESSAGE_MAX_LENGTH}
-          className="mt-2 w-full rounded border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-action disabled:opacity-60" />
+          className="mt-2 max-h-[30dvh] w-full resize-y rounded border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-action disabled:opacity-60" />
         <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-soft"><span>Edits are sent only when you approve. Original draft stays in history.</span><span>{reviewBody.length.toLocaleString()} / {MESSAGE_MAX_LENGTH.toLocaleString()}</span></div>
         {!valid && <p className="mt-1 text-xs text-stop">Enter a message within the character limit.</p>}
         <details className="mt-2 text-xs"><summary className="cursor-pointer text-soft">View original draft by {authorName}</summary><p className="mt-2 whitespace-pre-wrap break-words rounded bg-sunk p-3">{body}</p></details>
-      </div> : <p className="mt-3 whitespace-pre-wrap break-words rounded-[--radius-sm] bg-sunk p-3 text-sm"><MessageText body={body} /></p>}
+      </div> : <p className="whitespace-pre-wrap break-words rounded-[--radius-sm] bg-sunk p-3 text-sm"><MessageText body={body} /></p>}
 
       {(sending || locked) && <p role="status" className="mt-2 text-sm text-warn">Sending or awaiting delivery verification. Check the conversation; do not send a duplicate.</p>}
 
@@ -129,6 +133,7 @@ export function ApprovalCard({
           Last attempt failed: {error}
         </p>
       )}
+      </div>
 
       {declining ? (
         <div className="mt-3">

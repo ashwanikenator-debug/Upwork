@@ -406,16 +406,15 @@ export default async function ThreadPage({
                 actingProfile={actingProfile}
                 roomId={roomId}
               />
+              <PendingDrafts
+                drafts={pendingDrafts ?? []}
+                currentUserId={user.id}
+                memberNames={Object.fromEntries(memberNames)}
+              />
             </MessageScroller>
           </div>
 
-          <div className="shrink-0 border-t border-line px-4 pb-3 pt-3">
-            <PendingDrafts
-              drafts={pendingDrafts ?? []}
-              currentUserId={user.id}
-              memberNames={Object.fromEntries(memberNames)}
-            />
-
+          <div className="max-h-[50dvh] shrink-0 overflow-y-auto border-t border-line px-4 pb-3 pt-3">
             {routing?.secondaryOnly ? (
               <p className="rounded border bg-sunk p-3 text-sm text-soft">Secondary · view only. You can follow this conversation; its hours belong to the primary assignee. Ask your team lead to change the primary if you need to work on it.</p>
             ) : canSend ? (
