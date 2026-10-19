@@ -61,7 +61,9 @@ export async function proxy(request: NextRequest) {
           for (const { name, value } of cookiesToSet) {
             request.cookies.set(name, value)
           }
+          const previousCookies = response.cookies.getAll()
           response = NextResponse.next({ request })
+          for (const cookie of previousCookies) response.cookies.set(cookie)
           for (const { name, value, options } of cookiesToSet) {
             response.cookies.set(name, value, options)
           }
@@ -81,15 +83,17 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.searchParams.set('next', pathname)
-    return NextResponse.redirect(url)
+    const redirected = NextResponse.redirect(url)
+    // Refresh/deletion cookies must survive redirects as well as normal renders.
+    for (const cookie of response.cookies.getAll()) redirected.cookies.set(cookie)
+    redirected.headers.set('Cache-Control', 'private, no-store')
+    return redirected
   }
 
-  if (user && pathname === '/login') {
-    const url = request.nextUrl.clone()
-    url.pathname = '/'
-    url.search = ''
-    return NextResponse.redirect(url)
-  }
+  // Login is always a terminal, usable page. A valid Auth identity alone does
+  // not prove the portal account exists/is active. Redirecting it back to /
+  // loops when requireUser rejects a missing, inactive or unreadable app_user.
+  if (pathname === '/login') response.headers.set('Cache-Control', 'private, no-store')
 
   return response
 }

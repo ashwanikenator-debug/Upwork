@@ -4,6 +4,8 @@ const ERRORS: Record<string, string> = {
   deactivated: 'That account has been deactivated. Ask an owner to re-enable it.',
   forbidden: 'You do not have access to that page.',
   auth: 'That sign-in link was invalid or has expired. Request a new one.',
+  account_missing: 'Your sign-in is valid, but your portal account could not be found. Ask an owner to check your account setup.',
+  account_unavailable: 'We could not verify your portal account right now. Please try again shortly. If this continues, contact an owner.',
 }
 
 export default async function LoginPage({

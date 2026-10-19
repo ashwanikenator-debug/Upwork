@@ -6,25 +6,35 @@ import { createClient } from '@/lib/supabase/server'
 import { can, type Capability } from '@/lib/permissions'
 import type { AppUser } from '@/lib/database.types'
 
+async function currentUserState(): Promise<{ user: AppUser | null; error?: string }> {
+  try {
+    const supabase = await createClient()
+
+    // getUser() revalidates against the auth server. Do not trust getSession()
+    // for authorization — its payload comes from a cookie the client controls.
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (!user) return { user: null }
+
+    const { data, error } = await supabase.from('app_users').select('*').eq('id', user.id).maybeSingle()
+    if (error) return { user: null, error: 'account_unavailable' }
+    if (!data) return { user: null, error: 'account_missing' }
+    return { user: data as AppUser }
+  } catch {
+    return { user: null, error: 'account_unavailable' }
+  }
+}
+
 /** The signed-in portal user, or null. Never throws. */
 export async function getCurrentUser(): Promise<AppUser | null> {
-  const supabase = await createClient()
-
-  // getUser() revalidates against the auth server. Do not trust getSession()
-  // for authorization — its payload comes from a cookie the client controls.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return null
-
-  const { data } = await supabase.from('app_users').select('*').eq('id', user.id).single()
-  return (data as AppUser | null) ?? null
+  return (await currentUserState()).user
 }
 
 /** Require a signed-in, active user. Redirects to /login otherwise. */
 export async function requireUser(): Promise<AppUser> {
-  const user = await getCurrentUser()
-  if (!user) redirect('/login')
+  const { user, error } = await currentUserState()
+  if (!user) redirect(error ? `/login?error=${error}` : '/login')
   if (!user.is_active) redirect('/login?error=deactivated')
   return user
 }
