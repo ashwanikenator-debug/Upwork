@@ -462,6 +462,8 @@ type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
 export type Database = {
   public: {
     Tables: {
+      bidding_profile_assignments: Table<import('./bidding-tracker').BiddingProfileAssignment>
+      bidding_records: Table<import('./bidding-tracker').BiddingRecord>
       bidding_members: Table<import('./bidding').BiddingMember>
       up_billing_total_jobs: Table<{contract_id:string;profile_id:string;pending:import('./upwork/lifetime-hours').HoursRange[];total:number;status:string;requested_at:string;updated_at:string}, {contract_id:string;profile_id:string;pending:import('./upwork/lifetime-hours').HoursRange[];total?:number;status?:string;requested_at?:string;updated_at?:string}>
       up_billing_details: Table<{contract_id:string;total_hours:number|null;hours_complete:boolean;milestones:import('./upwork/types').Milestone[]|null;fetched_at:string}, {contract_id:string;total_hours?:number|null;hours_complete?:boolean;milestones?:import('./upwork/types').Milestone[]|null;fetched_at?:string}>
@@ -624,6 +626,9 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      bidding_tracker_options: {Args: Record<string, never>; Returns: import('./bidding-tracker').TrackerOptions}
+      assign_bidding_profile: {Args: {p_profile:string;p_bidder:string;p_handlers:string[]}; Returns: string}
+      save_bidding_record: {Args: {p_id:string;p_data:Record<string,unknown>;p_expected_updated_at:string|null}; Returns:string}
       reserve_password_recovery: { Args: { p_subject:string; p_source:string; p_kind:string }; Returns:boolean }
       onboard_bidding_member: { Args: { p_user_id: string; p_role: string; p_parent_id: string | null; p_phone: string | null }; Returns: undefined }
       set_bidding_member: { Args: { p_user_id: string; p_role: string; p_parent_id: string | null }; Returns: undefined }

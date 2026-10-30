@@ -40,7 +40,8 @@ export default async function BiddingPage() {
         <BiddingTeam people={members.map(m=>({...m,name:names.get(m.user_id)?.full_name || names.get(m.user_id)?.email || 'Account',active:names.get(m.user_id)?.is_active ?? false}))}
           accounts={owner ? accounts.filter(a=>a.is_active).map(a=>({id:a.id,name:a.full_name || a.email,email:a.email})) : []} canManage={owner} />
         {owner && <p className="mt-5 text-sm text-soft">Use Add bidding team to add people. <Link className="underline" href="/account">Add portal owners from your account</Link>.</p>}
-        <p className="mt-5 text-sm text-soft">Team setup is available now. Job search, proposal review, Connects tracking and Loomz sync are not connected yet. No bids or Connects are submitted from this screen.</p>
+        <p className="mt-5 text-sm"><Link className="underline" href="/bidding/tracker">Open Profiles &amp; records</Link> to assign primary bidders and record bids, invitations and direct enquiries.</p>
+        <p className="mt-3 text-sm text-soft">Job search, proposal submission, Connects tracking and Loomz sync are not connected yet.</p>
       </>}
   </AppShell>
 }

@@ -109,6 +109,7 @@ docker cp "$ROOT/supabase/tests/bidding_onboarding_test.sql" "$CONTAINER:/tmp/bi
 docker cp "$ROOT/supabase/tests/direct_bidding_test.sql" "$CONTAINER:/tmp/direct-bidding.sql" >/dev/null
 
 docker cp "$ROOT/supabase/tests/password_recovery_test.sql" "$CONTAINER:/tmp/password-recovery.sql" >/dev/null
+docker cp "$ROOT/supabase/tests/bidding_records_test.sql" "$CONTAINER:/tmp/bidding-records.sql" >/dev/null
 
 # Run ONCE and keep the status.
 #
@@ -120,7 +121,7 @@ docker cp "$ROOT/supabase/tests/password_recovery_test.sql" "$CONTAINER:/tmp/pas
 # success, which is the worst possible combination and hid real failures behind
 # a green-looking log.
 set +e
-docker exec "$CONTAINER" psql -U postgres -q -f /tmp/t.sql -f /tmp/n.sql -f /tmp/report.sql -f /tmp/billing.sql -f /tmp/profile-grants.sql -f /tmp/chat-delegation.sql -f /tmp/chat-observers.sql -f /tmp/message-alerts.sql -f /tmp/bidding.sql -f /tmp/owner-inbox.sql -f /tmp/bidding-onboarding.sql -f /tmp/direct-bidding.sql -f /tmp/password-recovery.sql > /tmp/rls_out.log 2>&1
+docker exec "$CONTAINER" psql -U postgres -q -f /tmp/t.sql -f /tmp/n.sql -f /tmp/report.sql -f /tmp/billing.sql -f /tmp/profile-grants.sql -f /tmp/chat-delegation.sql -f /tmp/chat-observers.sql -f /tmp/message-alerts.sql -f /tmp/bidding.sql -f /tmp/owner-inbox.sql -f /tmp/bidding-onboarding.sql -f /tmp/direct-bidding.sql -f /tmp/password-recovery.sql -f /tmp/bidding-records.sql > /tmp/rls_out.log 2>&1
 status=$?
 set -e
 
