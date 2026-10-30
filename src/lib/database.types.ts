@@ -624,6 +624,7 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      reserve_password_recovery: { Args: { p_subject:string; p_source:string; p_kind:string }; Returns:boolean }
       onboard_bidding_member: { Args: { p_user_id: string; p_role: string; p_parent_id: string | null; p_phone: string | null }; Returns: undefined }
       set_bidding_member: { Args: { p_user_id: string; p_role: string; p_parent_id: string | null }; Returns: undefined }
       assign_conversation: { Args: {p_room:string;p_member:string|null;p_actor:string;p_expected:string|null}; Returns:number }

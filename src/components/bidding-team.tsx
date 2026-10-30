@@ -8,6 +8,7 @@ import { AddBiddingPerson } from './add-bidding-person'
 
 export function BiddingTeam({people,accounts,canManage}:{people:BiddingPerson[];accounts:{id:string;name:string;email:string}[];canManage:boolean}) {
   const [manager,setManager]=useState('')
+  const [adding,setAdding]=useState(false)
   const [lead,setLead]=useState('')
   const [person,setPerson]=useState('')
   const [role,setRole]=useState<BiddingRole>('manager')
@@ -23,7 +24,7 @@ export function BiddingTeam({people,accounts,canManage}:{people:BiddingPerson[];
     setRole(existing?.bidding_role ?? 'manager');setParent(existing?.parent_id ?? '')
   }
   return <div className="space-y-5">
-    {canManage && <AddBiddingPerson people={people} />}
+    {canManage && (adding ? <AddBiddingPerson people={people} onClose={()=>setAdding(false)} /> : <div><button type="button" className={buttonClass('primary')} onClick={()=>setAdding(true)}>+ Add bidding team</button><p className="mt-2 text-sm text-soft">Add a manager or add multiple bidders to their team.</p></div>)}
     <div className="grid gap-3 sm:grid-cols-3">{(['manager','team_lead','bidder'] as const).map(r=><div key={r} className="rounded-xl border bg-surface p-4"><p className="text-sm text-soft">{BIDDING_ROLES[r]}s</p><p className="mt-2 text-2xl font-semibold">{people.filter(p=>p.active && p.bidding_role===r).length}</p><p className="text-xs text-faint">Active · within your access</p></div>)}</div>
     <section className="rounded-xl border bg-surface p-5">
       <h2 className="font-semibold">Explore your bidding team</h2>

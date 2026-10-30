@@ -9,8 +9,8 @@ import { buttonClass, inputClass } from './ui'
 
 const newRow=(id:string):BiddingInviteRow=>({id,fullName:'',email:'',phone:''})
 
-export function AddBiddingPerson({people}:{people:BiddingPerson[]}) {
-  const [role,setRole]=useState<BiddingRole>('manager')
+export function AddBiddingPerson({people,onClose}:{people:BiddingPerson[];onClose:()=>void}) {
+  const [role,setRole]=useState<BiddingRole>(people.some(p=>p.active && p.bidding_role==='manager')?'bidder':'manager')
   const [parent,setParent]=useState('')
   const [rows,setRows]=useState<BiddingInviteRow[]>([newRow('first')])
   const [errors,setErrors]=useState<Record<string,string>>({})
@@ -43,7 +43,7 @@ export function AddBiddingPerson({people}:{people:BiddingPerson[]}) {
     })
   }
   return <section className="rounded-xl border bg-surface p-5">
-    <h2 className="font-semibold">Add bidding people</h2>
+    <div className="flex items-center justify-between gap-3"><h2 className="font-semibold">Add bidding team</h2><button type="button" disabled={pending} className={buttonClass('quiet','sm')} onClick={()=>{if(rows.some(r=>r.fullName || r.email || r.phone || r.result) && !window.confirm('Close this form? Unsaved entries and displayed login details will be cleared. Created accounts will remain.'))return;onClose()}}>Close</button></div>
     <p className="mt-2 text-sm text-soft">Add one person or up to {MAX_BIDDING_INVITES} at once. Choose a role and reporting person for this batch. Every new account gets its own welcome email.</p>
     <form className="mt-4 space-y-4" onSubmit={submit}>
       <fieldset disabled={pending || completed>0 || uncertain} className="grid gap-4 sm:grid-cols-2">

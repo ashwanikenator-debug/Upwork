@@ -39,7 +39,7 @@ export default async function BiddingPage() {
       !owner && !members.some(m=>m.user_id===user.id) ? <Notice>Your bidding access has not been assigned yet. Ask a portal owner to add you to the bidding team.</Notice> : <>
         <BiddingTeam people={members.map(m=>({...m,name:names.get(m.user_id)?.full_name || names.get(m.user_id)?.email || 'Account',active:names.get(m.user_id)?.is_active ?? false}))}
           accounts={owner ? accounts.filter(a=>a.is_active).map(a=>({id:a.id,name:a.full_name || a.email,email:a.email})) : []} canManage={owner} />
-        {owner && <p className="mt-5 text-sm text-soft">Add bidding people using the form above. <Link className="underline" href="/account">Add portal owners from your account</Link>.</p>}
+        {owner && <p className="mt-5 text-sm text-soft">Use Add bidding team to add people. <Link className="underline" href="/account">Add portal owners from your account</Link>.</p>}
         <p className="mt-5 text-sm text-soft">Team setup is available now. Job search, proposal review, Connects tracking and Loomz sync are not connected yet. No bids or Connects are submitted from this screen.</p>
       </>}
   </AppShell>

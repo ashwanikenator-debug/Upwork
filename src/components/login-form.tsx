@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { useState } from 'react'
 
 import { createClient } from '@/lib/supabase/client'
@@ -89,6 +90,7 @@ export function LoginForm({ next }: { next?: string }) {
       </button>
 
       {error && <p className="text-sm text-stop">{error}</p>}
+      <Link href="/forgot-password" className="block text-sm underline">Forgot password?</Link>
 
       <p className="pt-1 text-xs text-soft">
         No account? An owner adds you from the Team page — accounts are not self-served.

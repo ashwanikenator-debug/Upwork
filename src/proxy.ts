@@ -5,6 +5,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 // gets redirected to /login never reads the disallow rule, which defeats the
 // point of publishing one.
 const PUBLIC_PATHS = [
+  '/forgot-password',
+  '/reset-password',
   '/login',
   '/auth/callback',
   '/auth/signout',

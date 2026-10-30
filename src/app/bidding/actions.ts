@@ -8,9 +8,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { randomBytes } from 'node:crypto'
 import { biddingInviteSchema, biddingWelcomeLink } from '@/lib/bidding-invites'
 import { sendAccountWelcome } from '@/lib/account-email-server'
+import { logActivity } from '@/lib/activity'
 
 export async function addBiddingPerson(input: {fullName:string;email:string;role:string;parentId:string|null;phone:string}) {
-  await requireCapability('roles:manage')
+  const actor=await requireCapability('roles:manage')
   const parsed=biddingInviteSchema.safeParse(input)
   if(!parsed.success)return {error:parsed.error.issues[0]?.message ?? 'Check the account details.'}
   const {fullName,email,role,parentId,phone}=parsed.data
@@ -37,6 +38,8 @@ export async function addBiddingPerson(input: {fullName:string;email:string;role
   revalidatePath('/bidding')
   if(error)return {error:'The account exists, but bidding reporting could not be saved. Check the reporting person and retry with the same email. No welcome message was sent.'}
   const emailStatus=password ? await sendAccountWelcome({fullName,email,password,workspace:'bidding'},true) : undefined
+  await logActivity({actorId:actor.id,action:'bidding.account_added',targetType:'user',targetId:userId,
+    payload:{welcome_email_status:emailStatus ?? 'existing_account',new_account:Boolean(password)},succeeded:true})
   const loginUrl=new URL('/login',process.env.NEXT_PUBLIC_APP_URL!).href
   return {ok:true,email,password,emailStatus,existing:!password,
     whatsappUrl:phone ? biddingWelcomeLink(phone,fullName,email,loginUrl,Boolean(password)) : undefined}
