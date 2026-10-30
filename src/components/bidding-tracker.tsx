@@ -5,11 +5,12 @@ import {useRouter} from 'next/navigation'
 import Link from 'next/link'
 import {assignBiddingProfile,saveBiddingRecord,saveBiddingProfileUsername} from '@/app/bidding/tracker/actions'
 import {BID_SOURCES,BID_STAGES,eligibleRecordHandlers,type BidSource,type BidStage,type BiddingProfileAssignment,type BiddingRecord,type TrackerOptions} from '@/lib/bidding-tracker'
+import {indiaDate} from '@/lib/bidding-reports'
 import {buttonClass,inputClass} from './ui'
 
 type Props={options:TrackerOptions;assignments:BiddingProfileAssignment[];records:BiddingRecord[];owner:boolean;page:number;more:boolean}
-type Draft={id:string;expectedUpdatedAt:string|null;profileId:string;handlerId:string;source:BidSource;stage:BidStage;title:string;referenceUrl:string;clientName:string;notes:string}
-const blank=():Draft=>({id:crypto.randomUUID(),expectedUpdatedAt:null,profileId:'',handlerId:'',source:'bid',stage:'draft',title:'',referenceUrl:'',clientName:'',notes:''})
+type Draft={occurredOn:string;id:string;expectedUpdatedAt:string|null;profileId:string;handlerId:string;source:BidSource;stage:BidStage;title:string;referenceUrl:string;clientName:string;notes:string}
+const blank=():Draft=>({occurredOn:indiaDate(),id:crypto.randomUUID(),expectedUpdatedAt:null,profileId:'',handlerId:'',source:'bid',stage:'draft',title:'',referenceUrl:'',clientName:'',notes:''})
 
 export function BiddingTracker({options,assignments,records,owner,page,more}:Props) {
   const router=useRouter()
@@ -40,7 +41,7 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
   }
   function edit(record:BiddingRecord) {
     setMessage('')
-    setDraft({id:record.id,expectedUpdatedAt:record.updated_at,profileId:record.profile_id,handlerId:record.handler_id,source:record.source,stage:record.stage,title:record.title,referenceUrl:record.reference_url,clientName:record.client_name ?? '',notes:record.notes ?? ''})
+    setDraft({occurredOn:record.occurred_on??indiaDate(new Date(record.created_at)),id:record.id,expectedUpdatedAt:record.updated_at,profileId:record.profile_id,handlerId:record.handler_id,source:record.source,stage:record.stage,title:record.title,referenceUrl:record.reference_url,clientName:record.client_name ?? '',notes:record.notes ?? ''})
   }
   function changeAssignmentProfile(id:string) {
     setProfile(id)
@@ -58,6 +59,7 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
       <button className={buttonClass('primary')} disabled={pending} onClick={()=>{setDraft(blank());setMessage('')}}>+ Add bidding record</button>
       {owner && <button className={buttonClass()} disabled={pending} onClick={()=>{setAssigning(!assigning);setProfile('');setBidder('');setHandlers([]);setMessage('')}}>{assigning?'Close assignment form':'Assign a profile'}</button>}
       <Link className={buttonClass()} href="/bidding">Manage bidding team</Link>
+      <Link className={buttonClass()} href="/bidding/reports">Activity reports</Link>
     </div>
     {message && <p role="status" className="rounded-lg border bg-surface p-4 text-sm">{message}</p>}
     {options.profiles.length>0 && <section aria-labelledby="awaiting-profiles-title" className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -127,6 +129,7 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
           <label className="text-sm">Profile<select required disabled={Boolean(draft.expectedUpdatedAt)} className={inputClass('mt-1')} value={draft.profileId} onChange={e=>changeRecordProfile(e.target.value)}><option value="">Choose an assigned profile</option>{options.profiles.filter(p=>current.some(a=>a.profile_id===p.id) || p.id===draft.profileId).map(p=><option key={p.id} value={p.id}>{profileOption(p)}{!p.connected?' (disconnected)':''}</option>)}</select></label>
           <label className="text-sm">Record type<select disabled={Boolean(draft.expectedUpdatedAt)} className={inputClass('mt-1')} value={draft.source} onChange={e=>{const source=e.target.value as BidSource;setDraft({...draft,source,stage:source==='bid'?'draft':'received',handlerId:source==='bid'?selectedAssignment?.bidder_id ?? '':''})}}>{Object.entries(BID_SOURCES).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
           <label className="text-sm">Handled by<select required className={inputClass('mt-1')} value={draft.handlerId} onChange={e=>setDraft({...draft,handlerId:e.target.value})}><option value="">Choose who handled it</option>{recordHandlers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label className="text-sm">Activity date (India time)<input required type="date" min="2000-01-01" max={indiaDate()} className={inputClass('mt-1')} value={draft.occurredOn} onChange={e=>setDraft({...draft,occurredOn:e.target.value})}/></label>
           <label className="text-sm">Status<select className={inputClass('mt-1')} value={draft.stage} onChange={e=>setDraft({...draft,stage:e.target.value as BidStage})}>{Object.entries(BID_STAGES).filter(([id])=>draft.source!=='bid'||id!=='received').map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
           <label className="text-sm sm:col-span-2">Job or enquiry title<input required maxLength={240} className={inputClass('mt-1')} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
           <label className="text-sm sm:col-span-2">Upwork job, proposal or conversation link<input required type="url" maxLength={1500} placeholder="https://www.upwork.com/…" className={inputClass('mt-1')} value={draft.referenceUrl} onChange={e=>setDraft({...draft,referenceUrl:e.target.value})}/></label>
@@ -142,9 +145,9 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
       <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="p-2">Profile</th><th className="p-2">Primary bidder</th><th className="p-2">Other enquiry handlers</th><th className="p-2">Since</th></tr></thead><tbody>{current.map(a=><tr key={a.id} className="border-b"><td className="p-2">{profileName(a.profile_id)}</td><td className="p-2">{name(a.bidder_id)}</td><td className="p-2">{a.handler_ids.filter(id=>id!==a.bidder_id).map(name).join(', ') || 'Primary bidder only'}</td><td className="p-2">{new Date(a.starts_at).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}</td></tr>)}</tbody></table></div>
       {!current.length && <p className="py-4 text-sm text-soft">No bidding profiles assigned yet.{owner?' Use Assign a profile to start.':' Ask an owner to assign your bidding profile.'}</p>}
     </section>
-    <section className="rounded-xl border bg-surface p-5"><h2 className="font-semibold">Bids, invitations and direct enquiries</h2>
+    <section className="rounded-xl border bg-surface p-5"><h2 className="font-semibold">Bids, invitations and direct messages</h2>
       <p className="mt-1 text-sm text-soft">Newest records first · Page {page} · {records.length} records on this page</p>
-      <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b">{['Recorded','Job / enquiry','Type','Profile','Primary bidder','Handled by','Status',''].map((label,i)=><th key={i} className="p-2">{label}</th>)}</tr></thead><tbody>{records.map(r=><tr key={r.id} className="border-b align-top"><td className="whitespace-nowrap p-2">{new Date(r.created_at).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}</td><td className="min-w-44 p-2"><a className="underline" href={r.reference_url} target="_blank" rel="noopener noreferrer">{r.title}</a>{r.client_name && <div className="text-soft">{r.client_name}</div>}</td><td className="p-2">{BID_SOURCES[r.source]}</td><td className="p-2">{profileName(r.profile_id)}</td><td className="p-2">{name(r.primary_bidder_id)}</td><td className="p-2">{name(r.handler_id)}</td><td className="p-2">{BID_STAGES[r.stage]}</td><td className="p-2"><button className={buttonClass('quiet','sm')} disabled={pending} onClick={()=>edit(r)}>Edit</button></td></tr>)}</tbody></table></div>
+      <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b">{['Activity date','Job / enquiry','Type','Profile','Primary bidder','Handled by','Status',''].map((label,i)=><th key={i} className="p-2">{label}</th>)}</tr></thead><tbody>{records.map(r=><tr key={r.id} className="border-b align-top"><td className="whitespace-nowrap p-2">{r.occurred_on??indiaDate(new Date(r.created_at))}</td><td className="min-w-44 p-2"><a className="underline" href={r.reference_url} target="_blank" rel="noopener noreferrer">{r.title}</a>{r.client_name && <div className="text-soft">{r.client_name}</div>}</td><td className="p-2">{BID_SOURCES[r.source]}</td><td className="p-2">{profileName(r.profile_id)}</td><td className="p-2">{name(r.primary_bidder_id)}</td><td className="p-2">{name(r.handler_id)}</td><td className="p-2">{BID_STAGES[r.stage]}</td><td className="p-2"><button className={buttonClass('quiet','sm')} disabled={pending} onClick={()=>edit(r)}>Edit</button></td></tr>)}</tbody></table></div>
       {!records.length && <p className="py-4 text-sm text-soft">No records on this page. Use Add bidding record to log your work.</p>}
       <div className="mt-4 flex gap-3">{page>1 && <Link className={buttonClass()} href={`/bidding/tracker?page=${page-1}`}>Previous</Link>}{more && <Link className={buttonClass()} href={`/bidding/tracker?page=${page+1}`}>Next</Link>}</div>
     </section>

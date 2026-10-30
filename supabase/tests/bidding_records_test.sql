@@ -112,4 +112,32 @@ do $$ begin
 exception when invalid_parameter_value then raise notice 'PASS oversized identity rejected'; end $$;
 select public.set_bidding_profile_username('aaaaaaaa-0000-0000-0000-000000000002','');
 select pg_temp.check('manual identity can be cleared',(select value->>'username' is null from jsonb_array_elements(public.bidding_tracker_options()->'profiles') where value->>'id'='aaaaaaaa-0000-0000-0000-000000000002'),true);
+
+-- Reports must preserve source attribution and enforce the same row visibility.
+select public.save_bidding_record('9b000000-0000-0000-0000-000000000010',jsonb_build_object('profileId','aaaaaaaa-0000-0000-0000-000000000002','handlerId','9a000000-0000-0000-0000-000000000001','source','direct_enquiry','stage','received','title','Inbound enquiry','referenceUrl','https://www.upwork.com/ab/messages?room=direct-test','occurredOn',((now() at time zone 'Asia/Kolkata')::date-1)::text),null);
+select public.save_bidding_record('9b000000-0000-0000-0000-000000000011','{"profileId":"aaaaaaaa-0000-0000-0000-000000000002","handlerId":"9a000000-0000-0000-0000-000000000001","source":"bid","stage":"draft","title":"Draft only","referenceUrl":"https://www.upwork.com/jobs/~draft-only"}',null);
+do $$ declare today date:=(now() at time zone 'Asia/Kolkata')::date; r jsonb; begin
+ r:=public.bidding_activity_report(today-1,today);
+ perform pg_temp.check('report counts bids without drafts',(r#>>'{totals,bids}')::int,2);
+ perform pg_temp.check('report keeps replied invitation in invitation source',(r#>>'{totals,invitations}')::int,1);
+ perform pg_temp.check('report counts one direct enquiry',(r#>>'{totals,direct_messages}')::int,1);
+ perform pg_temp.check('report separates drafts',(r#>>'{totals,drafts}')::int,1);
+ r:=public.bidding_activity_report(today-1,today-1);
+ perform pg_temp.check('report uses activity date not entry timestamp',(r#>>'{totals,total}')::int,1);
+ r:=public.bidding_activity_report(today-1,today,'profile','aaaaaaaa-0000-0000-0000-000000000002');
+ perform pg_temp.check('profile report filter',(r#>>'{totals,total}')::int,3);
+end $$;
+do $$ begin
+ perform public.save_bidding_record('9b000000-0000-0000-0000-000000000012','{"profileId":"aaaaaaaa-0000-0000-0000-000000000002","handlerId":"9a000000-0000-0000-0000-000000000001","source":"direct_enquiry","stage":"received","title":"Bid reply is not direct","referenceUrl":"https://www.upwork.com/jobs/~manager-own"}',null);
+ raise exception 'FAIL bid link counted again as direct enquiry';
+exception when unique_violation then raise notice 'PASS source cannot be counted twice for same profile and link'; end $$;
+set request.jwt.claim.sub='9a000000-0000-0000-0000-000000000002';
+do $$ declare today date:=(now() at time zone 'Asia/Kolkata')::date; r jsonb; begin
+ r:=public.bidding_activity_report(today-1,today);
+ perform pg_temp.check('other manager report limited to handled invitation',(r#>>'{totals,total}')::int,1);
+ r:=public.bidding_activity_report(today-1,today,'manager','aaaaaaaa-0000-0000-0000-000000000002');
+ perform pg_temp.check('forged profile filter cannot expose other team',(r#>>'{totals,total}')::int,0);
+end $$;
+set request.jwt.claim.sub='9a000000-0000-0000-0000-000000000003';
+select pg_temp.check('inactive user report empty',(public.bidding_activity_report((now() at time zone 'Asia/Kolkata')::date-1,(now() at time zone 'Asia/Kolkata')::date)#>>'{totals,total}')::int,0);
 rollback;

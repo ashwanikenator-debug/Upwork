@@ -1,11 +1,11 @@
 import {z} from 'zod'
 
-export const BID_SOURCES = {bid:'Bid',invitation:'Invitation',direct_enquiry:'Direct enquiry'} as const
+export const BID_SOURCES = {bid:'Bid',invitation:'Invitation',direct_enquiry:'Direct message'} as const
 export const BID_STAGES = {draft:'Draft',received:'Received',submitted:'Submitted',responded:'Client replied',offer:'Offer received',won:'Won (reported)',lost:'Not won',withdrawn:'Withdrawn'} as const
 export type BidSource=keyof typeof BID_SOURCES
 export type BidStage=keyof typeof BID_STAGES
 export type BiddingProfileAssignment={id:string;profile_id:string;bidder_id:string;handler_ids:string[];starts_at:string;ends_at:string|null;assigned_by:string}
-export type BiddingRecord={id:string;assignment_id:string;profile_id:string;primary_bidder_id:string;handler_id:string;manager_at_creation:string|null;lead_at_creation:string|null;source:BidSource;stage:BidStage;title:string;reference_url:string;client_name:string|null;notes:string|null;created_by:string;created_at:string;updated_at:string}
+export type BiddingRecord={id:string;assignment_id:string;profile_id:string;primary_bidder_id:string;handler_id:string;manager_at_creation:string|null;lead_at_creation:string|null;source:BidSource;stage:BidStage;title:string;reference_url:string;client_name:string|null;notes:string|null;created_by:string;occurred_on:string|null;created_at:string;updated_at:string}
 export type TrackerOptions={profiles:{id:string;label:string;connected:boolean;profileUrl?:string|null;username?:string|null;}[];people:{id:string;name:string;active:boolean;role:string;parentId:string|null}[]}
 
 export function normaliseUpworkReference(raw:string) {
@@ -22,7 +22,7 @@ export function normaliseUpworkReference(raw:string) {
 }
 
 export const biddingRecordSchema=z.object({
-  profileId:z.uuid(),handlerId:z.uuid(),
+  profileId:z.uuid(),handlerId:z.uuid(),occurredOn:z.iso.date().optional(),
   source:z.enum(['bid','invitation','direct_enquiry']),
   stage:z.enum(['draft','received','submitted','responded','offer','won','lost','withdrawn']),
   title:z.string().trim().min(1,'Enter a job or enquiry title.').max(240),
