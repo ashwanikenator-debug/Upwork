@@ -107,6 +107,7 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
       if (await profileMetricsAreStale(profile.id)) {
         try {
           const metrics = await mcpTransport.getProfileMetrics(acting, { priority })
+          if(metrics.publicProfileUrl) await supabase.from('upwork_profiles').update({public_profile_url:metrics.publicProfileUrl}).eq('id',profile.id)
           await saveProfileMetricsSnapshot(profile.id, metrics)
           result.profileSnapshots++
         } catch (err) {

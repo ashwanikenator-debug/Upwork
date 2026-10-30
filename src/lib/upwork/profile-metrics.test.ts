@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { profileMetricsFromPayload } from './profile-metrics.ts'
+import { publicProfileUrlFromPayload, profileMetricsFromPayload } from './profile-metrics.ts'
 
 test('maps the aggregate profile fields returned by Upwork', () => {
   assert.deepEqual(
@@ -48,4 +48,11 @@ test('missing and malformed fields stay null instead of inventing zeroes', () =>
     committedHoursPerWeek: null,
     availabilityLabel: null,
   })
+})
+
+
+test('public profile identity keeps the exact Upwork link without tracking or unsafe destinations',()=>{
+ assert.equal(publicProfileUrlFromPayload({data:{profile_url:'https://www.upwork.com/freelancers/~123?utm_source=x'}}),'https://www.upwork.com/freelancers/~123')
+ for(const value of ['https://evil.example/fl/test','javascript:alert(1)','https://www.upwork.com/login','https://user:pass@www.upwork.com/fl/test']) assert.equal(publicProfileUrlFromPayload({data:{profile_url:value}}),null)
+ assert.equal(publicProfileUrlFromPayload({data:{identity:{name:'Display Name'}}}),null)
 })

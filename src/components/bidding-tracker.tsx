@@ -19,12 +19,17 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
   const [handlers,setHandlers]=useState<string[]>([])
   const [draft,setDraft]=useState<Draft|null>(null)
   const [message,setMessage]=useState('')
+  const [profileSearch,setProfileSearch]=useState('')
   const [pending,startTransition]=useTransition()
   const recordForm=useRef<HTMLFormElement>(null)
+  const assignmentForm=useRef<HTMLFormElement>(null)
   useEffect(()=>{if(draft?.id)recordForm.current?.scrollIntoView({block:'start',behavior:'smooth'})},[draft?.id])
+  useEffect(()=>{if(assigning)assignmentForm.current?.scrollIntoView({block:'center',behavior:'smooth'})},[assigning,profile])
   const current=assignments.filter(a=>!a.ends_at)
+  const matchingProfiles=options.profiles.filter(p=>`${p.label} ${p.profileUrl??''}`.toLocaleLowerCase().includes(profileSearch.trim().toLocaleLowerCase()))
   const name=(id:string)=>options.people.find(p=>p.id===id)?.name ?? 'Bidding member'
   const profileName=(id:string)=>options.profiles.find(p=>p.id===id)?.label ?? 'Profile'
+  const profileOption=(p:TrackerOptions['profiles'][number])=>`${p.label}${p.profileUrl?` · ${p.profileUrl.split('/').filter(Boolean).at(-1)}`:''}`
   const editingRecord=records.find(r=>r.id===draft?.id)
   const selectedAssignment=editingRecord ? assignments.find(a=>a.id===editingRecord.assignment_id) : current.find(a=>a.profile_id===draft?.profileId)
   const recordHandlers=eligibleRecordHandlers(selectedAssignment,options.people,draft?.source ?? 'bid')
@@ -54,12 +59,32 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
       <Link className={buttonClass()} href="/bidding">Manage bidding team</Link>
     </div>
     {message && <p role="status" className="rounded-lg border bg-surface p-4 text-sm">{message}</p>}
-    {options.profiles.some(p=>!current.some(a=>a.profile_id===p.id)) && <section className="rounded-xl border bg-surface p-4 text-sm">
-      <h2 className="font-semibold">Profiles awaiting bidding assignment</h2>
-      <p className="mt-1 text-soft">An owner chooses the primary bidder before work is recorded.</p>
-      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2">{options.profiles.filter(p=>!current.some(a=>a.profile_id===p.id)).map(p=><li key={p.id}>{p.label}{!p.connected?' (disconnected)':''}</li>)}</ul>
+    {options.profiles.length>0 && <section aria-labelledby="awaiting-profiles-title" className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-5 py-5 sm:px-6">
+        <div>
+          <div className="flex items-center gap-2.5"><h2 id="awaiting-profiles-title" className="font-semibold">Upwork profiles</h2><span className="rounded-full bg-accent-tint px-2.5 py-0.5 text-xs font-semibold text-accent">{options.profiles.length}</span></div>
+          <p className="mt-1.5 text-sm text-soft">{options.profiles.filter(p=>p.connected).length} connected · {current.length} assigned · {options.profiles.filter(p=>!current.some(a=>a.profile_id===p.id)).length} awaiting assignment{!owner?' · Within your access':''}</p>
+        </div>
+        <label className="w-full sm:w-60"><span className="sr-only">Search profiles</span><input type="search" value={profileSearch} onChange={e=>setProfileSearch(e.target.value)} placeholder="Search name or profile ID…" className={inputClass('!rounded-lg')} /></label>
+      </div>
+      <ul className="grid gap-3 bg-paper/50 p-4 sm:grid-cols-2 sm:gap-4 sm:p-5 xl:grid-cols-3">
+        {matchingProfiles.map(p=>{const assigned=current.find(a=>a.profile_id===p.id);return <li key={p.id} className="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong">
+          <div className="flex items-center gap-3">
+            <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-tint text-sm font-semibold text-accent">{p.label.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase()}</span>
+            <div className="min-w-0"><h3 className="break-words text-sm font-semibold leading-5">{p.label}</h3><p className={`mt-1 flex items-center gap-1.5 text-xs ${p.connected?'text-ok':'text-stop'}`}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />{p.connected?'Connected to Upwork':'Connection removed'}</p></div>
+          </div>
+          <div className="mt-3 min-w-0 text-xs">
+            {p.profileUrl ? <><p className="text-soft">Profile ID</p><a href={p.profileUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1.5 break-all font-medium text-accent underline-offset-2 hover:underline">{p.profileUrl.split('/').filter(Boolean).at(-1)}<span aria-hidden="true">↗</span><span className="sr-only"> — Open {p.label} on Upwork</span></a></> : <p className="text-soft">Profile ID will appear after the next profile sync.</p>}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+            <div className="min-w-0 text-xs"><p className="text-soft">Primary bidder</p><p className={`mt-1 break-words font-medium ${assigned?'text-ink':'text-soft'}`}>{assigned?name(assigned.bidder_id):'Not assigned yet'}</p></div>
+            {owner && <button type="button" aria-label={`${assigned?'Reassign':'Assign'} ${p.label}`} disabled={pending || !p.connected} className={`${buttonClass('quiet','sm')} !rounded-lg`} onClick={()=>{changeAssignmentProfile(p.id);setAssigning(true)}}>{assigned?'Reassign':'Assign'} <span aria-hidden="true">→</span></button>}
+          </div>
+        </li>})}
+      </ul>
+      {!matchingProfiles.length && <div className="px-5 pb-6 text-sm text-soft">No profiles match “{profileSearch}”. <button type="button" className="font-medium text-ink underline" onClick={()=>setProfileSearch('')}>Clear search</button></div>}
     </section>}
-    {owner && assigning && <form className="space-y-4 rounded-xl border bg-surface p-5" onSubmit={e=>{
+    {owner && assigning && <form ref={assignmentForm} className="space-y-4 rounded-xl border bg-surface p-5" onSubmit={e=>{
       e.preventDefault();setMessage('');startTransition(async()=>{
         try{const result=await assignBiddingProfile({profileId:profile,bidderId:bidder,handlerIds:handlers});setMessage(result.error ?? 'Profile assignment saved. Existing records keep their original primary bidder.');if(result.ok){setAssigning(false);router.refresh()}}
         catch{setMessage('Could not confirm the assignment. Refresh and check the profile before retrying.')}
@@ -69,8 +94,8 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
       <p className="text-sm text-soft">One primary bidder handles bids. Other designated people can handle invitations and direct enquiries. Reassignment takes effect now; existing records keep their original attribution.</p>
       <fieldset disabled={pending} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm">Connected profile<select required className={inputClass('mt-1')} value={profile} onChange={e=>changeAssignmentProfile(e.target.value)}><option value="">Choose a profile</option>{options.profiles.filter(p=>p.connected).map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
-          <label className="text-sm">Primary bidder<select required className={inputClass('mt-1')} value={bidder} onChange={e=>setBidder(e.target.value)}><option value="">Choose a bidder</option>{options.people.filter(p=>p.active && p.role==='bidder').map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label className="text-sm">Connected profile<select required className={inputClass('mt-1')} value={profile} onChange={e=>changeAssignmentProfile(e.target.value)}><option value="">Choose a profile</option>{options.profiles.filter(p=>p.connected).map(p=><option key={p.id} value={p.id}>{profileOption(p)}</option>)}</select></label>
+          <label className="text-sm">Primary bidder<select required className={inputClass('mt-1')} value={bidder} onChange={e=>setBidder(e.target.value)}><option value="">Choose a bidder or manager</option>{options.people.filter(p=>p.active && (p.role==='bidder' || p.role==='manager')).map(p=><option key={p.id} value={p.id}>{p.name}{p.role==='manager'?' · Manager':''}</option>)}</select></label>
         </div>
         <fieldset><legend className="mb-2 text-sm font-medium">Other enquiry handlers (optional)</legend><div className="grid max-h-56 gap-2 overflow-y-auto rounded-lg border p-3 sm:grid-cols-2">{options.people.filter(p=>p.active && p.id!==bidder).map(p=><label key={p.id} className="flex gap-2 text-sm"><input type="checkbox" checked={handlers.includes(p.id)} onChange={e=>setHandlers(h=>e.target.checked?[...h,p.id]:h.filter(id=>id!==p.id))} />{p.name} · {p.role.replace('_',' ')}</label>)}</div></fieldset>
         <button className={buttonClass('primary')} disabled={!profile || !bidder}>{pending?'Saving…':'Save profile assignment'}</button>
@@ -86,7 +111,7 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
       <p className="text-sm text-soft">Save work already received or prepared. This records it in the portal; it does not send a proposal to Upwork. Statuses are team-reported, not automatically verified.</p>
       <fieldset disabled={pending} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="text-sm">Profile<select required disabled={Boolean(draft.expectedUpdatedAt)} className={inputClass('mt-1')} value={draft.profileId} onChange={e=>changeRecordProfile(e.target.value)}><option value="">Choose an assigned profile</option>{options.profiles.filter(p=>current.some(a=>a.profile_id===p.id) || p.id===draft.profileId).map(p=><option key={p.id} value={p.id}>{p.label}{!p.connected?' (disconnected)':''}</option>)}</select></label>
+          <label className="text-sm">Profile<select required disabled={Boolean(draft.expectedUpdatedAt)} className={inputClass('mt-1')} value={draft.profileId} onChange={e=>changeRecordProfile(e.target.value)}><option value="">Choose an assigned profile</option>{options.profiles.filter(p=>current.some(a=>a.profile_id===p.id) || p.id===draft.profileId).map(p=><option key={p.id} value={p.id}>{profileOption(p)}{!p.connected?' (disconnected)':''}</option>)}</select></label>
           <label className="text-sm">Record type<select disabled={Boolean(draft.expectedUpdatedAt)} className={inputClass('mt-1')} value={draft.source} onChange={e=>{const source=e.target.value as BidSource;setDraft({...draft,source,stage:source==='bid'?'draft':'received',handlerId:source==='bid'?selectedAssignment?.bidder_id ?? '':''})}}>{Object.entries(BID_SOURCES).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
           <label className="text-sm">Handled by<select required className={inputClass('mt-1')} value={draft.handlerId} onChange={e=>setDraft({...draft,handlerId:e.target.value})}><option value="">Choose who handled it</option>{recordHandlers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <label className="text-sm">Status<select className={inputClass('mt-1')} value={draft.stage} onChange={e=>setDraft({...draft,stage:e.target.value as BidStage})}>{Object.entries(BID_STAGES).filter(([id])=>draft.source!=='bid'||id!=='received').map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>

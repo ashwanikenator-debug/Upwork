@@ -6,7 +6,7 @@ export type BidSource=keyof typeof BID_SOURCES
 export type BidStage=keyof typeof BID_STAGES
 export type BiddingProfileAssignment={id:string;profile_id:string;bidder_id:string;handler_ids:string[];starts_at:string;ends_at:string|null;assigned_by:string}
 export type BiddingRecord={id:string;assignment_id:string;profile_id:string;primary_bidder_id:string;handler_id:string;manager_at_creation:string|null;lead_at_creation:string|null;source:BidSource;stage:BidStage;title:string;reference_url:string;client_name:string|null;notes:string|null;created_by:string;created_at:string;updated_at:string}
-export type TrackerOptions={profiles:{id:string;label:string;connected:boolean}[];people:{id:string;name:string;active:boolean;role:string;parentId:string|null}[]}
+export type TrackerOptions={profiles:{id:string;label:string;connected:boolean;profileUrl?:string|null;}[];people:{id:string;name:string;active:boolean;role:string;parentId:string|null}[]}
 
 export function normaliseUpworkReference(raw:string) {
   const url=new URL(raw.trim())

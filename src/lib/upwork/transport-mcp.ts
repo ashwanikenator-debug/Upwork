@@ -3,7 +3,7 @@ import 'server-only'
 import { callTool, callToolRaw } from './mcp-client'
 import { listOf, toIso } from './payload'
 import { cleanMessageText, isSystemEvent } from './text'
-import { profileMetricsFromPayload } from './profile-metrics'
+import { publicProfileUrlFromPayload, profileMetricsFromPayload } from './profile-metrics'
 import { timeReportPage } from './time-report-payload'
 import { upworkSenderDirection } from './direction'
 import { extractMentions } from '../client-mentions'
@@ -403,7 +403,7 @@ export class McpTransport implements UpworkTransport {
     const payload = await callTool(user, 'get_profile', 'get', {}, {
       priority: opts.priority,
     })
-    return profileMetricsFromPayload(payload)
+    return {...profileMetricsFromPayload(payload),publicProfileUrl:publicProfileUrlFromPayload(payload)}
   }
 
   async listTimeReports(

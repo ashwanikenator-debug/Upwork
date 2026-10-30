@@ -1,4 +1,5 @@
 export type ProfileMetrics = {
+  publicProfileUrl?: string | null
   talentBadge: string | null
   totalEarningsLabel: string | null
   totalFeedback: number | null
@@ -42,4 +43,16 @@ export function profileMetricsFromPayload(payload: unknown): ProfileMetrics {
     committedHoursPerWeek: number(availability.committed_hours_per_week),
     availabilityLabel: text(availability.hours_per_week),
   }
+}
+
+/** Keep only a public Upwork profile link, without campaign or tracking parameters. */
+export function publicProfileUrlFromPayload(payload:unknown):string|null {
+  const raw=record(record(payload).data).profile_url
+  if(typeof raw!=='string')return null
+  try {
+    const url=new URL(raw)
+    if(url.protocol!=='https:' || !['upwork.com','www.upwork.com'].includes(url.hostname) || url.username || url.password || url.port || !/^\/(freelancers|fl)\/[A-Za-z0-9_~.-]+\/?$/.test(url.pathname))return null
+    url.search='';url.hash=''
+    return url.href
+  }catch{return null}
 }
