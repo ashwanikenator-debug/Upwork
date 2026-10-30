@@ -21,6 +21,7 @@ import { can } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { waitState, type WaitState } from '@/lib/wait'
 import { conversationsForView } from '@/lib/inbox-order'
+import { pagedRead } from '@/lib/paged-read'
 
 // Re-exported so server callers keep one import site for the whole inbox module.
 export {
@@ -113,8 +114,16 @@ export type InboxData = {
 export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<InboxData> {
   const supabase = await createClient()
 
+  // Resolve the working-room set first. Expensive participant/permission views
+  // must not aggregate every historic/closed chat on every navigation/refresh.
+  const {data:rooms,error:roomsError} = await supabase.from('up_rooms')
+    .select('room_id, room_name, topic, num_unread, latest_snippet, latest_story_at, fetched_at, contract_status')
+    .in('contract_status', [...WORKING_CONTRACT_STATUSES])
+    .order('latest_story_at', {ascending:false,nullsFirst:false}).limit(ROOM_FETCH_LIMIT)
+  if(roomsError) throw new Error('Inbox room request failed')
+  const roomIds=(rooms ?? []).map(room=>room.room_id)
+
   const [
-    { data: rooms, error: roomsError },
     { data: waits, error: waitsError },
     { data: assignments, error: assignmentsError },
     { data: participants, error: participantsError },
@@ -122,30 +131,12 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     { data: profileCounts, error: profileCountsError },
     { data: members, error: membersError },
   ] = await Promise.all([
-    // Every room, not a page of them.
-    //
-    // This was capped at 200 while the mirror held 402, and the cap was applied
-    // AFTER ordering by recency — so a conversation that had gone quiet but was
-    // three days overdue simply never loaded. The tab read "Needs reply 13" when
-    // 86 clients were waiting, and the badge people are meant to trust was wrong
-    // by a factor of six. Sorting by wait cannot happen in the app if the app has
-    // only seen half the rooms.
-    //
-    // A few hundred narrow rows is a cheap query. Past a couple of thousand this
-    // needs the ordering pushed into Postgres and real paging; the count check
-    // below is what will tell us when we get there.
-    supabase
-      .from('up_rooms')
-      .select(
-        'room_id, room_name, topic, num_unread, latest_snippet, latest_story_at, fetched_at, contract_status',
-      )
-      .in('contract_status', [...WORKING_CONTRACT_STATUSES])
-      .order('latest_story_at', { ascending: false, nullsFirst: false })
-      .limit(ROOM_FETCH_LIMIT),
-    supabase.from('v_room_wait').select('*'),
-    supabase.from('assignments').select('target_id, assigned_to').eq('target_type', 'room'),
-    supabase.from('v_room_participants').select('room_id, user_id, full_name, email, can_send'),
-    supabase.from('v_room_profiles').select('room_id, profile_id, profile_label'),
+    supabase.from('v_room_wait').select('*').in('room_id', roomIds),
+    supabase.from('assignments').select('target_id, assigned_to').eq('target_type', 'room').in('target_id', roomIds),
+    pagedRead((from, to) => supabase.from('v_room_participants')
+      .select('room_id, user_id, full_name, email, can_send').in('room_id', roomIds)
+      .order('room_id').order('user_id').range(from, to)),
+    supabase.from('v_room_profiles').select('room_id, profile_id, profile_label').in('room_id', roomIds),
     supabase.from('v_profile_room_counts').select('*').order('profile_label'),
     supabase.from('app_users').select('id, full_name, email').eq('is_active', true),
   ])
@@ -296,7 +287,8 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     viewerId: user.id,
     canRoute: can(user, 'inbox:assign'),
     truncated: (rooms ?? []).length >= ROOM_FETCH_LIMIT,
-    empty: counts.length === 0,
+    // An empty/error response is never evidence that connected profiles vanished.
+    empty: counts.length === 0 && !profileCountsError,
     loadError: Boolean(roomsError || waitsError || assignmentsError || participantsError || roomProfilesError || profileCountsError || membersError),
   }
 }

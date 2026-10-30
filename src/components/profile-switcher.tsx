@@ -127,6 +127,7 @@ function ProfileOption({
 }) {
   return (
     <Link
+      prefetch={false}
       href={href}
       onClick={onSelect}
       aria-current={active ? 'page' : undefined}

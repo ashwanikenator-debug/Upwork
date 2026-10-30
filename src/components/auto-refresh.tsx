@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 
 /**
  * Keeps the page in step with what the background sync has pulled in.
@@ -11,29 +11,31 @@ import { useEffect, useState } from 'react'
  * are open.
  *
  * Pauses when the tab is hidden. A laptop with the portal open on a spare
- * screen all day should not be re-rendering every 20 seconds for nobody.
+ * screen all day should not be re-rendering for nobody.
  */
-export function AutoRefresh({ seconds = 20 }: { seconds?: number }) {
+export function AutoRefresh({ seconds = 60 }: { seconds?: number }) {
   const router = useRouter()
   const [live, setLive] = useState(true)
+  const [pending,startTransition]=useTransition()
 
   useEffect(() => {
     function onVisibility() {
       const visible = document.visibilityState === 'visible'
       setLive(visible)
       // Catch up immediately on return rather than waiting out the interval.
-      if (visible) router.refresh()
+      if (visible && !pending) startTransition(()=>router.refresh())
     }
 
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [router])
+  }, [router, pending])
 
   useEffect(() => {
-    if (!live) return
-    const id = setInterval(() => router.refresh(), seconds * 1000)
-    return () => clearInterval(id)
-  }, [live, seconds, router])
+    if (!live || pending) return
+    // Schedule after the previous render completes, never stack refreshes.
+    const id = setTimeout(() => startTransition(()=>router.refresh()), seconds * 1000)
+    return () => clearTimeout(id)
+  }, [live, pending, seconds, router])
 
   return null
 }

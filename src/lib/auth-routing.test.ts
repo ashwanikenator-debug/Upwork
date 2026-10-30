@@ -18,6 +18,7 @@ async function runProxy(path: string, signedIn: boolean, refreshed = false) {
   const request = new NextRequest(`https://portal.example${path}`)
   const mocks: Record<string, unknown> = {
     'next/server': { NextResponse },
+    '@/lib/supabase/request': { dataServiceFetch: () => fetch },
     '@supabase/ssr': { createServerClient: (_url: string, _key: string, options: {
       cookies: { setAll: (cookies: { name: string; value: string; options: Record<string, unknown> }[]) => void }
     }) => ({ auth: { getUser: async () => {

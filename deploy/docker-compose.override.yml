@@ -8,5 +8,8 @@ services:
       - "127.0.0.1:3101:3000"
 
   portal:
+    environment:
+      SUPABASE_INTERNAL_REST_URL: http://rest:3000
+      SUPABASE_INTERNAL_AUTH_URL: http://auth:9999
     ports:
       - "127.0.0.1:3102:3050"

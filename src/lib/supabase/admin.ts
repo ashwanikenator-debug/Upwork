@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 
 import { clientEnv, serverEnv } from '@/lib/env'
 import type { Database } from '@/lib/database.types'
+import { dataServiceFetch } from './request'
 
 /**
  * Service-role client. BYPASSES RLS — use only where that is the point:
@@ -44,6 +45,7 @@ export function createAdminClient() {
     serverEnv().SUPABASE_SERVICE_ROLE_KEY,
     {
       auth: { autoRefreshToken: false, persistSession: false },
+      global: { fetch: dataServiceFetch() },
     },
   )
 }

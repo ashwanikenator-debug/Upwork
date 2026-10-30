@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { dataServiceFetch } from '@/lib/supabase/request'
 
 // robots.txt and favicon must be readable WITHOUT a session — a crawler that
 // gets redirected to /login never reads the disallow rule, which defeats the
@@ -49,12 +50,20 @@ const PUBLIC_PATHS = [
  * protected page only to redirect away from it.
  */
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl
+  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+  if (isPublic) {
+    const publicResponse = NextResponse.next({request})
+    publicResponse.headers.set('Cache-Control', 'private, no-store')
+    return publicResponse
+  }
   let response = NextResponse.next({ request })
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: dataServiceFetch() },
       cookies: {
         getAll() {
           return request.cookies.getAll()
@@ -75,16 +84,14 @@ export async function proxy(request: NextRequest) {
   )
 
   const {
-    data: { user },
+    data: { user }, error: authError,
   } = await supabase.auth.getUser()
-
-  const { pathname } = request.nextUrl
-  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.searchParams.set('next', pathname)
+    if (authError && (authError.status === 0 || (authError.status ?? 0) >= 500 || authError.name === 'AuthRetryableFetchError')) url.searchParams.set('error', 'account_unavailable')
     const redirected = NextResponse.redirect(url)
     // Refresh/deletion cookies must survive redirects as well as normal renders.
     for (const cookie of response.cookies.getAll()) redirected.cookies.set(cookie)

@@ -77,7 +77,7 @@ export default async function ThreadPage({
   const user = await requireUser()
   const supabase = await createClient()
 
-  const { data: room } = await supabase
+  const { data: room, error: roomError } = await supabase
     .from('up_rooms')
     .select('room_id, room_name, topic, num_users, contract_status')
     .eq('room_id', roomId)
@@ -85,25 +85,21 @@ export default async function ThreadPage({
 
   // RLS already hides rooms assigned to someone else, so "not found" here also
   // covers "not yours" — deliberately indistinguishable.
+  if (roomError) throw new Error("Conversation request failed")
   const contractStatus = asWorkingContractStatus(room?.contract_status)
   if (!room || !contractStatus) notFound()
 
-  const [
-    { data: messages },
-    { data: notes },
-    { data: members },
-    { data: assignment },
-    { data: participants },
-    { data: roomProfiles },
-    { data: chatGrants },
-    { data: roomActivity },
-    { data: proposals },
-    { data: followup },
-    { data: pendingDrafts },
-    { data: contract },
-    { data: reporting, error: reportingError },
-    { data: routing },
-  ] = await Promise.all([
+  const inboxRequest = loadInbox(user, {
+    profile: profileParam ?? null,
+    user: memberParam ?? null,
+    view: parseView(view),
+    query: parseQuery(q),
+    contractStatus: parseContractStatus(status),
+    wait: parseWait(waitParam),
+    assignee: assigneeParam ?? null,
+  }).then(data => ({data}), () => ({data:null}))
+
+  const threadResults = await Promise.all([
       supabase
         .from('up_messages')
         .select(
@@ -165,6 +161,24 @@ export default async function ThreadPage({
       supabase.from('team_workload_settings').select('user_id, lead_id'),
       supabase.rpc('chat_assignment_context', { p_room: roomId }),
     ])
+
+  const [
+    { data: messages },
+    { data: notes },
+    { data: members },
+    { data: assignment },
+    { data: participants },
+    { data: roomProfiles },
+    { data: chatGrants },
+    { data: roomActivity },
+    { data: proposals },
+    { data: followup },
+    { data: pendingDrafts },
+    { data: contract },
+    { data: reporting, error: reportingError },
+    { data: routing },
+  ] = threadResults
+  if (threadResults.some(result => result.error)) throw new Error("Conversation data request failed")
 
   // One row per MEMBER. The view unions profile and per-chat grants, so someone
   // holding several profiles that all reach this room appears more than once;
@@ -249,15 +263,8 @@ export default async function ThreadPage({
 
   // The same column the inbox renders, so stepping into a conversation does not
   // reshuffle the list under the cursor.
-  const inbox = await loadInbox(user, {
-    profile: profileParam ?? null,
-    user: memberParam ?? null,
-    view: parseView(view),
-    query: parseQuery(q),
-    contractStatus: parseContractStatus(status),
-    wait: parseWait(waitParam),
-    assignee: assigneeParam ?? null,
-  })
+  const {data:inbox} = await inboxRequest
+  if (!inbox || inbox.loadError) throw new Error('Conversation list request failed')
 
   const wait = inbox.scoped.find((r) => r.roomId === roomId)?.wait ?? null
 

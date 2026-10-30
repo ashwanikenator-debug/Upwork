@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 
 import { clientEnv } from '@/lib/env'
 import type { Database } from '@/lib/database.types'
+import { dataServiceFetch } from './request'
 
 /**
  * Supabase client for Server Components, Server Actions and Route Handlers.
@@ -15,6 +16,7 @@ export async function createClient() {
     clientEnv.NEXT_PUBLIC_SUPABASE_URL,
     clientEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
+      global: { fetch: dataServiceFetch() },
       cookies: {
         getAll() {
           return cookieStore.getAll()

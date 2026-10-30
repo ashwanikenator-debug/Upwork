@@ -1,4 +1,5 @@
 import { SkeletonBar, SkeletonFigure, SkeletonList } from '@/components/skeleton'
+import { InboxLoadingStatus } from '@/components/inbox-loading-status'
 
 /**
  * The inbox while it loads.
@@ -9,6 +10,7 @@ import { SkeletonBar, SkeletonFigure, SkeletonList } from '@/components/skeleton
 export default function InboxLoading() {
   return (
     <div className="grid h-screen min-h-0 md:grid-cols-[216px_minmax(0,1fr)]">
+      <InboxLoadingStatus />
       {/* The rail is rendered by AppShell, which belongs to the page — so this
           has to stand in for it, or the entire workspace shifts sideways the
           moment the page resolves. */}

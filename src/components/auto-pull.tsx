@@ -34,8 +34,12 @@ export function AutoPull({ roomId, hasMessages, needsSenderRefresh = false }: { 
     attempted.current = roomId
 
     startTransition(async () => {
-      const result = await syncThread(roomId)
-      if (result?.error) setFailed(true)
+      try {
+        const result = await syncThread(roomId)
+        if (result?.error) setFailed(true)
+      } catch {
+        setFailed(true)
+      }
     })
   }, [roomId, hasMessages, needsSenderRefresh])
 

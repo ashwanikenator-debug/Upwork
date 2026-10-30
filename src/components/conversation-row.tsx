@@ -55,6 +55,7 @@ export function ConversationRow({
   return (
     <Link
       href={href}
+      prefetch={false}
       data-selected={selected || undefined}
       aria-current={selected ? 'page' : undefined}
       className={[
