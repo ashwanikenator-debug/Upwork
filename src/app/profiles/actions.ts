@@ -3,13 +3,15 @@
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 
-import { requireCapability } from '@/lib/auth'
+import { requireCapability, requireUser } from '@/lib/auth'
+import { createClient } from '@/lib/supabase/server'
+import {connectionAttemptMatches,type ProfileWorkspace} from '@/lib/profile-connect-scope'
 import { canReceiveProfileGrant } from '@/lib/permissions'
 import { logActivity } from '@/lib/activity'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { open, safeEqual, seal, randomToken } from '@/lib/crypto'
 import { buildAuthorizeUrl, createPkcePair, exchangeCode } from '@/lib/upwork/oauth'
-import { saveProfile, disconnectProfile } from '@/lib/upwork/profiles'
+import { saveProfile, saveBiddingProfile, disconnectProfile } from '@/lib/upwork/profiles'
 import { callTool } from '@/lib/upwork/mcp-client'
 
 /**
@@ -30,13 +32,25 @@ type FlowState = {
   startedBy: string
   label: string
   context: ProfileContext
+  workspace?: ProfileWorkspace
 }
 
-export async function beginProfileConnect(label: string, context: ProfileContext = 'agency') {
-  const user = await requireCapability('team:manage')
+async function requireProfileConnector(workspace:ProfileWorkspace) {
+  if(workspace==='clients')return requireCapability('team:manage')
+  if(workspace!=='bidding')throw new Error('Unknown connection workspace')
+  const user=await requireUser({allowBidding:true})
+  const db=await createClient()
+  const {data,error}=await db.rpc('can_connect_bidding_profile',{})
+  if(error || !data)throw new Error('Only portal owners and bidding managers can connect bidding profiles.')
+  return user
+}
+
+export async function beginProfileConnect(label: string, context: ProfileContext = 'agency', workspace:ProfileWorkspace='clients') {
+  const user = await requireProfileConnector(workspace)
 
   const trimmed = label.trim()
-  if (!trimmed) return { error: 'Give the profile a name so the team can tell them apart' }
+  if (!trimmed || trimmed.length>120) return { error: 'Give the profile a name of up to 120 characters.' }
+  if(context!=='agency' && context!=='freelancer')return {error:'Choose freelancer or agency.'}
 
   const state = randomToken(16)
   const { verifier, challenge } = createPkcePair()
@@ -48,11 +62,12 @@ export async function beginProfileConnect(label: string, context: ProfileContext
       startedBy: user.id,
       label: trimmed,
       context,
+      workspace,
     } satisfies FlowState),
   )
   const cookieStore = await cookies()
 
-  cookieStore.set(PROFILE_OAUTH_COOKIE, JSON.stringify(sealed), {
+  cookieStore.set(workspace==='bidding'?`${PROFILE_OAUTH_COOKIE}_bidding`:PROFILE_OAUTH_COOKIE, JSON.stringify(sealed), {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
@@ -67,11 +82,12 @@ export async function beginProfileConnect(label: string, context: ProfileContext
   }
 }
 
-export async function completeProfileConnect(pasted: string) {
-  const user = await requireCapability('team:manage')
+export async function completeProfileConnect(pasted: string, workspace:ProfileWorkspace='clients') {
+  const user = await requireProfileConnector(workspace)
   const cookieStore = await cookies()
+  const cookieName=workspace==='bidding'?`${PROFILE_OAUTH_COOKIE}_bidding`:PROFILE_OAUTH_COOKIE
 
-  const raw = cookieStore.get(PROFILE_OAUTH_COOKIE)?.value
+  const raw = cookieStore.get(cookieName)?.value
   if (!raw) return { error: 'That attempt expired. Start again.' }
 
   let stored: FlowState
@@ -80,6 +96,7 @@ export async function completeProfileConnect(pasted: string) {
   } catch {
     return { error: 'The attempt could not be verified. Start again.' }
   }
+  if(!connectionAttemptMatches(stored,user.id,workspace))return {error:'Start the connection again from your own account in this workspace.'}
 
   const { code, state, error: upworkError } = parsePasted(pasted)
   if (upworkError) return { error: `Upwork refused the authorization: ${upworkError}` }
@@ -93,7 +110,7 @@ export async function completeProfileConnect(pasted: string) {
     return { error: 'State mismatch — refusing to complete the connection.' }
   }
 
-  cookieStore.delete(PROFILE_OAUTH_COOKIE)
+  cookieStore.delete(cookieName)
 
   try {
     const tokens = await exchangeCode(code, stored.verifier)
@@ -133,7 +150,8 @@ export async function completeProfileConnect(pasted: string) {
       }
     }
 
-    const profileId = await saveProfile({
+    const store=workspace==='bidding'?saveBiddingProfile:saveProfile
+    const profileId = await store({
       label: stored.label,
       upworkUserName: chosen.name ?? null,
       upworkUserId: chosen.org_uid,
@@ -149,10 +167,11 @@ export async function completeProfileConnect(pasted: string) {
       action: 'profile.connected',
       targetType: 'profile',
       targetId: profileId,
-      payload: { label: stored.label, orgUid: chosen.org_uid },
+      payload: { label: stored.label, orgUid: chosen.org_uid, workspace },
     })
 
     revalidatePath('/profiles')
+    revalidatePath('/bidding/tracker')
     return { ok: true, label: stored.label, accountName: chosen.name ?? null }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Connection failed'

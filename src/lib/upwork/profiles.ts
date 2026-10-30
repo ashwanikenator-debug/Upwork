@@ -115,6 +115,17 @@ export async function saveProfile(params: {
   return profileId
 }
 
+/** Bidding connections grant chat access through active connection ownership only. */
+export async function saveBiddingProfile(params:Parameters<typeof saveProfile>[0]) {
+  const db=createAdminClient()
+  const {data,error}=await db.rpc('store_bidding_profile',{p_actor:params.connectedBy,p_data:{
+    label:params.label,upwork_user_name:params.upworkUserName,upwork_user_id:params.upworkUserId,
+    org_uid:params.orgUid,org_name:params.orgName,org_role:params.orgRole,...sealTokens(params.tokens),
+  }})
+  if(error)throw new Error(error.code==='42501'?'This profile cannot be added to your bidding team. It may already be connected elsewhere; ask a portal owner to review it.':'Could not save the bidding connection. Please retry or contact a portal owner.')
+  return data
+}
+
 /** Load a profile ready to act with, refreshing its token if needed. */
 export async function loadProfile(
   profileId: string,

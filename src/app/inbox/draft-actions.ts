@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 
 import { revalidatePath } from 'next/cache'
 
-import { requireCapability, requireUser } from '@/lib/auth'
+import { requireInboxCapability, requireInboxUser } from '@/lib/auth'
 import { logActivity } from '@/lib/activity'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { countedWaitSeconds, waitLevel } from '@/lib/wait'
@@ -34,7 +34,7 @@ export async function createDraft(input: {
   body: string
   note?: string
 }) {
-  const user = await requireCapability('inbox:draft')
+  const user = await requireInboxCapability('inbox:draft')
 
   if (user.role !== 'team_member') {
     return { error: 'Your role sends replies directly; approval drafts are only for team members.' }
@@ -103,7 +103,7 @@ export async function createDraft(input: {
  * draft, and they must have permission to send in its conversation.
  */
 export async function approveDraft(draftId: string, editedBody?: string, expectedBody?: string) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const supabase = createAdminClient()
 
   const { data: draft } = await supabase
@@ -225,7 +225,7 @@ export async function approveDraft(draftId: string, editedBody?: string, expecte
 }
 
 export async function declineDraft(draftId: string, reason?: string) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const supabase = createAdminClient()
 
   const { data: draft } = await supabase
@@ -272,7 +272,7 @@ export async function declineDraft(draftId: string, reason?: string) {
 }
 
 export async function withdrawDraft(draftId: string) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const supabase = createAdminClient()
 
   const { data: draft } = await supabase

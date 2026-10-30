@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 
 import { beginProfileConnect, completeProfileConnect } from '@/app/profiles/actions'
+import type {ProfileWorkspace} from '@/lib/profile-connect-scope'
 
 /**
  * Adding one of the agency's Upwork profiles to the portal.
@@ -11,7 +12,7 @@ import { beginProfileConnect, completeProfileConnect } from '@/app/profiles/acti
  * they can do it at your desk or on their own screen; the authorization lands
  * in the portal either way.
  */
-export function ConnectProfile() {
+export function ConnectProfile({workspace='clients'}:{workspace?:ProfileWorkspace}) {
   const [open, setOpen] = useState(false)
   const [label, setLabel] = useState('')
   const [context, setContext] = useState<'agency' | 'freelancer'>('freelancer')
@@ -24,12 +25,14 @@ export function ConnectProfile() {
   function start() {
     setError(null)
     startTransition(async () => {
-      const result = await beginProfileConnect(label, context)
+      try {
+      const result = await beginProfileConnect(label, context, workspace)
       if (result?.error) return setError(result.error)
       if (result?.authorizeUrl) {
         setStarted(true)
         window.open(result.authorizeUrl, '_blank', 'noopener')
       }
+      } catch {setError('Could not start the connection. Check your access and try again.')}
     })
   }
 
@@ -37,12 +40,14 @@ export function ConnectProfile() {
     event.preventDefault()
     setError(null)
     startTransition(async () => {
-      const result = await completeProfileConnect(pasted)
+      try {
+      const result = await completeProfileConnect(pasted,workspace)
       if (result?.error) return setError(result.error)
       setDone(result?.label ?? label)
       setStarted(false)
       setPasted('')
       setLabel('')
+      } catch {setError('Could not confirm the connection. Check the profiles list before starting again.')}
     })
   }
 
@@ -77,11 +82,12 @@ export function ConnectProfile() {
 
       {done && (
         <p className="mt-3 rounded-[--radius-sm] bg-ok/10 px-3 py-2 text-sm text-ok">
-          {done} is connected. Grant it to whoever handles that work below.
+          {done} is connected. {workspace==='bidding'?'Its chats are available in Connected profile chats. A portal owner can assign its primary bidder and enquiry handlers.':'Grant it to whoever handles that work below.'}
         </p>
       )}
 
       <div className="mt-4 space-y-3">
+        {workspace==='bidding' && <p className="text-sm text-soft">Connect a profile for your bidding team. You can also open chats for profiles you connect. Profiles already connected elsewhere require an owner to review their assignment.</p>}
         <div>
           <label className="block text-xs text-soft" htmlFor="label">
             What should the team call this profile?
@@ -91,6 +97,7 @@ export function ConnectProfile() {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Gayatri Mittal"
+            maxLength={120}
             className="mt-1 w-full max-w-sm rounded-[--radius-sm] border bg-sunk px-3 py-2 text-sm outline-none focus:border-line-strong"
           />
         </div>

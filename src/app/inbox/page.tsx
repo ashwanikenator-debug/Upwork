@@ -8,7 +8,7 @@ import { SyncButton } from '@/components/sync-button'
 import { SyncGapNotice } from '@/components/sync-gap-notice'
 import { WaitMeter } from '@/components/wait-meter'
 import { Empty, PageHead } from '@/components/ui'
-import { requireUser } from '@/lib/auth'
+import { requireInboxUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import type { AppUser, FollowupView, SyncGaps } from '@/lib/database.types'
 import { formatDate, formatTime } from '@/lib/format'
@@ -45,7 +45,7 @@ export default async function InboxPage({
     status?: string
   }>
 }) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const { profile, user: member, view, wait, assignee, q, status } = await searchParams
 
   const data = await loadInbox(user, {
@@ -146,7 +146,7 @@ function Triage({
           </h1>
           <p className="mt-0.5 max-w-[52ch] text-[13px] text-soft">{summary(data)}</p>
         </div>
-        <SyncButton />
+        {user.role!=='bidding_only' && <SyncButton />}
       </div>
 
       <SyncGapNotice gaps={gaps} />

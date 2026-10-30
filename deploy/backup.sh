@@ -65,7 +65,7 @@ trap 'rm -f "$TMP"' EXIT
 
 args=()
 for t in "${TABLES[@]}"; do args+=(-t "public.$t"); done
-for t in bidding_members bidding_profile_assignments bidding_records member_contacts chat_observers project_assignments team_workload_settings project_workload_plans project_execution portal_notifications profile_report_access report_email_outbox billing_report_access project_hour_recommendations contract_limit_observations report_week_requests message_alert_settings milestone_email_outbox; do
+for t in bidding_members bidding_profile_connections bidding_profile_assignments bidding_records member_contacts chat_observers project_assignments team_workload_settings project_workload_plans project_execution portal_notifications profile_report_access report_email_outbox billing_report_access project_hour_recommendations contract_limit_observations report_week_requests message_alert_settings milestone_email_outbox; do
   if [[ "$(docker exec "$CONTAINER" psql -U postgres -d postgres -Atc "select to_regclass('public.$t') is not null")" == "t" ]]; then
     args+=(-t "public.$t")
   fi

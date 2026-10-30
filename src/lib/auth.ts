@@ -40,6 +40,22 @@ export async function requireUser(options: { allowBidding?: boolean } = {}): Pro
   return user
 }
 
+/** Inbox-only exception for managers with their own active profile connection. */
+export async function requireInboxUser(): Promise<AppUser> {
+  const user = await requireUser({allowBidding:true})
+  if (user.role !== 'bidding_only') return user
+  const db = await createClient()
+  const {data,error} = await db.rpc('has_bidding_chat_access',{})
+  if (error || !data) redirect('/bidding')
+  return {...user,biddingChatAccess:true}
+}
+
+export async function requireInboxCapability(capability: 'inbox:send' | 'inbox:draft'): Promise<AppUser> {
+  const user=await requireInboxUser()
+  if(!can(user,capability)) redirect('/bidding')
+  return user
+}
+
 /**
  * Require a specific capability. Redirects to the dashboard if the user lacks
  * it. Capability-based rather than rank-based, so that a role can be given more

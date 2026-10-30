@@ -35,7 +35,7 @@ import { PendingDrafts } from '@/components/pending-drafts'
 import { ActivityFeed, type ActivityEntry } from '@/components/activity-feed'
 import { RoomAccessPanel } from '@/components/room-access-panel'
 import { ThreadSidebar } from '@/components/thread-sidebar'
-import { requireUser } from '@/lib/auth'
+import { requireInboxUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { allowedWriteTools } from '@/lib/upwork/limits'
 import { can } from '@/lib/permissions'
@@ -74,7 +74,7 @@ export default async function ThreadPage({
     q,
     status,
   } = await searchParams
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const supabase = await createClient()
 
   const { data: room, error: roomError } = await supabase
@@ -209,7 +209,13 @@ export default async function ThreadPage({
   // send_message, and this person's Upwork account is actually in the thread.
   // Access comes from grants, not from the member having their own Upwork
   // login — under central profiles they never authenticate to Upwork at all.
-  const myGrant = participantList.find((p) => p.user_id === user.id)
+  const scopedGrant = user.biddingChatAccess
+    ? (await supabase.rpc('profiles_for_room',{p_room_id:roomId,p_user_id:user.id})).data?.find(p=>p.can_send)
+    : null
+  const myGrant = participantList.find((p) => p.user_id === user.id) ?? (scopedGrant ? {
+    profile_id:scopedGrant.profile_id,can_send:scopedGrant.can_send,
+    profile_label:roomProfiles?.find(p=>p.profile_id===scopedGrant.profile_id)?.profile_label ?? 'Connected profile',
+  }:undefined)
 
   // Which identity this member would be speaking through here. Falls back to
   // the profile that owns the conversation so the header still says whose

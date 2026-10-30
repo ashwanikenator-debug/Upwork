@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 
 import { revalidatePath } from 'next/cache'
 
-import { requireCapability, requireUser } from '@/lib/auth'
+import { requireInboxCapability, requireInboxUser } from '@/lib/auth'
 import { logActivity } from '@/lib/activity'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -39,7 +39,8 @@ function friendly(err: unknown): string {
  * the whole system.
  */
 export async function syncRooms() {
-  await requireUser()
+  const user = await requireInboxUser()
+  if(user.role==='bidding_only') return {error:'Profile conversations refresh automatically. Open a conversation to refresh that thread.'}
 
   const profiles = await allActiveProfiles()
   if (profiles.length === 0) {
@@ -72,7 +73,7 @@ export async function syncRooms() {
 
 /** Pull one thread on demand — opening a conversation should show it fresh. */
 export async function syncThread(roomId: string) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
 
   try {
     const acting = await resolveReplyProfile(user.id, roomId, user.role)
@@ -115,7 +116,7 @@ export async function sendReply(
   body: string,
   files: PendingUpload[] = [],
 ) {
-  const user = await requireCapability('inbox:send')
+  const user = await requireInboxCapability('inbox:send')
 
   const trimmed = body.trim()
   if (!trimmed && files.length === 0) return { error: 'Nothing to send' }
@@ -217,7 +218,7 @@ export async function sendReply(
 
 /** Assign a conversation to a teammate. Portal-only; Upwork never sees this. */
 export async function assignRoom(roomId: string, assignedTo: string | null, expectedAssignee: string | null) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   if (!can(user, 'inbox:assign') && !can(user, 'inbox:assign_team')) {
     return { error: 'Your role cannot assign conversations.' }
   }
@@ -235,7 +236,7 @@ export async function assignRoom(roomId: string, assignedTo: string | null, expe
 
 /** Secondary access never changes the primary assignment or workload. */
 export async function setSecondaryAssignee(roomId: string, memberId: string, enabled: boolean, expectedPrimary: string | null) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   if (!can(user, 'inbox:assign') && !can(user, 'inbox:assign_team')) return { error: 'Your role cannot assign conversations.' }
   if (!roomId || !memberId || typeof enabled !== 'boolean') return { error: 'Choose a member and try again.' }
   const { error } = await createAdminClient().rpc('set_chat_observer', {
@@ -250,7 +251,7 @@ export async function setSecondaryAssignee(roomId: string, memberId: string, ena
 
 /** A private note on a thread. Never leaves the portal. */
 export async function addNote(roomId: string, body: string) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const accessError = await secondaryWriteError(roomId)
   if (accessError) return { error: accessError }
   const trimmed = body.trim()
@@ -375,7 +376,7 @@ function toMessageRow(message: Message) {
  * SECURITY DEFINER and must not trust its caller.
  */
 export async function setReplyWaived(roomId: string, waived: boolean) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const accessError = await secondaryWriteError(roomId)
   if (accessError) return { error: accessError }
   const supabase = await createClient()
@@ -447,7 +448,7 @@ async function measureWait(
  * commitments onto a colleague's dashboard.
  */
 export async function setFollowUp(roomId: string, dueOn: string, note: string) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const accessError = await secondaryWriteError(roomId)
   if (accessError) return { error: accessError }
   const supabase = await createClient()
@@ -506,7 +507,7 @@ export async function setFollowUp(roomId: string, dueOn: string, note: string) {
 
 /** Mark it handled, or drop it. Same action either way — the promise is discharged. */
 export async function clearFollowUp(roomId: string) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const accessError = await secondaryWriteError(roomId)
   if (accessError) return { error: accessError }
   const supabase = await createClient()
@@ -561,7 +562,7 @@ export async function correctDirection(
   roomId: string,
   direction: 'inbound' | 'outbound',
 ) {
-  const user = await requireUser()
+  const user = await requireInboxUser()
   const accessError = await secondaryWriteError(roomId)
   if (accessError) return { error: accessError }
   const supabase = await createClient()

@@ -11,6 +11,8 @@ export type AssignmentTarget = 'room' | 'job'
 export type DraftStatus = 'draft' | 'in_review' | 'submitted' | 'discarded'
 
 export type AppUser = {
+  /** Server-derived inbox scope; never stored or accepted from form data. */
+  biddingChatAccess?: boolean
   id: string
   email: string
   full_name: string | null
@@ -626,6 +628,9 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      has_bidding_chat_access: { Args: Record<string, never>; Returns: boolean }
+      can_connect_bidding_profile: {Args:Record<string,never>;Returns:boolean}
+      store_bidding_profile: {Args:{p_actor:string;p_data:Record<string,unknown>};Returns:string}
       bidding_tracker_options: {Args: Record<string, never>; Returns: import('./bidding-tracker').TrackerOptions}
       assign_bidding_profile: {Args: {p_profile:string;p_bidder:string;p_handlers:string[]}; Returns: string}
       save_bidding_record: {Args: {p_id:string;p_data:Record<string,unknown>;p_expected_updated_at:string|null}; Returns:string}

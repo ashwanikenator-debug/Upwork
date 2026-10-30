@@ -53,7 +53,7 @@ function setup(options: { auditFails?: boolean; sendFails?: boolean; saveFails?:
   const exports: Record<string,(...args:unknown[])=>Promise<{error?:string;ok?:boolean;locked?:boolean}>> = {}
   const mocks: Record<string,unknown> = {
     'node:crypto':{createHash}, 'next/cache':{revalidatePath(){}},
-    '@/lib/auth':{requireUser:async()=>({id:options.userId??'reviewer',role:'team_lead'})},
+    '@/lib/auth':{requireInboxUser:async()=>({id:options.userId??'reviewer',role:'team_lead'})},
     '@/lib/activity':{logActivity:async(entry:Record<string,unknown>)=>{audits.push(entry)}},
     '@/lib/supabase/admin':{createAdminClient:()=>db}, '@/lib/wait':{},
     '@/lib/upwork/profiles':{resolveReplyProfile:async()=>({profileId:'profile',canSend:options.canSend!==false}),loadProfile:async()=>({})},

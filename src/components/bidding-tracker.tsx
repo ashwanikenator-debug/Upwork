@@ -54,6 +54,11 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
       <Link className={buttonClass()} href="/bidding">Manage bidding team</Link>
     </div>
     {message && <p role="status" className="rounded-lg border bg-surface p-4 text-sm">{message}</p>}
+    {options.profiles.some(p=>!current.some(a=>a.profile_id===p.id)) && <section className="rounded-xl border bg-surface p-4 text-sm">
+      <h2 className="font-semibold">Profiles awaiting bidding assignment</h2>
+      <p className="mt-1 text-soft">An owner chooses the primary bidder before work is recorded.</p>
+      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2">{options.profiles.filter(p=>!current.some(a=>a.profile_id===p.id)).map(p=><li key={p.id}>{p.label}{!p.connected?' (disconnected)':''}</li>)}</ul>
+    </section>}
     {owner && assigning && <form className="space-y-4 rounded-xl border bg-surface p-5" onSubmit={e=>{
       e.preventDefault();setMessage('');startTransition(async()=>{
         try{const result=await assignBiddingProfile({profileId:profile,bidderId:bidder,handlerIds:handlers});setMessage(result.error ?? 'Profile assignment saved. Existing records keep their original primary bidder.');if(result.ok){setAssigning(false);router.refresh()}}

@@ -84,7 +84,8 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
   bidder: ['inbox:read_unassigned', 'inbox:send', 'inbox:draft'],
 }
 
-export function can(user: Pick<AppUser, 'role'>, capability: Capability): boolean {
+export function can(user: Pick<AppUser, 'role' | 'biddingChatAccess'>, capability: Capability): boolean {
+  if(user.role==='bidding_only' && user.biddingChatAccess && (capability==='inbox:send' || capability==='inbox:draft')) return true
   return ROLE_CAPABILITIES[user.role]?.includes(capability) ?? false
 }
 
@@ -97,13 +98,14 @@ export function canReceiveProfileGrant(role: string): boolean {
   return role === 'owner' || role === 'manager'
 }
 
-export type InboxScope = 'all' | 'assigned_or_unassigned' | 'assigned' | 'none'
+export type InboxScope = 'all' | 'assigned_or_unassigned' | 'assigned' | 'none' | 'connected'
 
 /**
  * How much of the inbox a role may see. Mirrors public.inbox_scope() in SQL —
  * the database is the real boundary; this is for rendering honest copy.
  */
-export function inboxScope(user: Pick<AppUser, 'role'>): InboxScope {
+export function inboxScope(user: Pick<AppUser, 'role' | 'biddingChatAccess'>): InboxScope {
+  if(user.role==='bidding_only' && user.biddingChatAccess) return 'connected'
   if (can(user, 'inbox:read_all')) return 'all'
   if (can(user, 'inbox:read_unassigned')) return 'assigned_or_unassigned'
   if (user.role !== 'bidding_only' && ROLE_CAPABILITIES[user.role]) return 'assigned'
@@ -111,6 +113,7 @@ export function inboxScope(user: Pick<AppUser, 'role'>): InboxScope {
 }
 
 export const INBOX_SCOPE_COPY: Record<InboxScope, string> = {
+  connected: 'You can see conversations belonging to the profiles you connected for your bidding team.',
   all: 'You can see every conversation in the agency.',
   assigned_or_unassigned:
     'You can see conversations assigned to you, plus any that nobody has claimed yet.',

@@ -117,7 +117,7 @@ export function AppShell({
 
         <nav className="flex-1 overflow-y-auto px-2 py-2">
           {!biddingOnly && <NotificationLink />}
-          {area === 'bidding' ? <NavGroup label="Bidding" items={[{href:'/bidding',label:'Dashboard & team'},{href:'/bidding/tracker',label:'Profiles & records'}]} user={user} /> : <>
+          {area === 'bidding' ? <NavGroup label="Bidding" items={[{href:'/bidding',label:'Dashboard & team'},{href:'/bidding/tracker',label:'Profiles & records'},...(user.biddingChatAccess?[{href:'/inbox',label:'Connected profile chats'}]:[])]} user={user} /> : <>
           <NavGroup label="Work" items={WORK} user={user} />
           <ProfileReportNav user={user} />
           <BillingNav />

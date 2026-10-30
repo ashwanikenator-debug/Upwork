@@ -111,3 +111,13 @@ test('an unknown role grants nothing', () => {
   assert.equal(can({ role: 'ghost' as AppRole }, 'inbox:send'), false)
   assert.equal(can({ role: 'ghost' as AppRole }, 'roles:manage'), false)
 })
+
+
+test('bidding connection scope enables replies without global management privileges',()=>{
+ const user={role:'bidding_only' as const,biddingChatAccess:true}
+ assert.equal(can(user,'inbox:send'),true)
+ assert.equal(can(user,'inbox:draft'),true)
+ for(const cap of ['team:manage','roles:manage','inbox:read_all','inbox:read_unassigned','inbox:assign','ops:read'] as Capability[]) assert.equal(can(user,cap),false)
+ assert.equal(can({role:'bidding_only'},'inbox:send'),false)
+ assert.equal(inboxScope(user),'connected')
+})
