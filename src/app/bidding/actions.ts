@@ -19,7 +19,7 @@ export async function addBiddingPerson(input: {fullName:string;email:string;role
   if(role!=='manager'){
     const {data:parent,error}=await db.from('bidding_members').select('bidding_role').eq('user_id',parentId!).maybeSingle()
     const {data:account,error:accountError}=await admin.from('app_users').select('is_active').eq('id',parentId!).maybeSingle()
-    if(error || accountError || !account?.is_active || parent?.bidding_role!==(role==='bidder'?'team_lead':'manager'))return {error:'Choose an active reporting person. Add the manager first, then team leads and bidders.'}
+    if(error || accountError || !account?.is_active || !(parent?.bidding_role==='manager' || (role==='bidder' && parent?.bidding_role==='team_lead')))return {error:'Choose an active reporting person. Choose a manager, or a team lead when adding bidders.'}
   }
   // Exact normalized identity matching; never enumerate the SEO directory in this form.
   const {data:existing,error:lookupError}=await admin.from('app_users').select('id,is_active').eq('email',email).maybeSingle()

@@ -17,8 +17,8 @@ select public.set_bidding_member('96000000-0000-0000-0000-000000000006','bidder'
 select pg_temp.check('bidding reporting does not change portal role',(select role::text from public.app_users where id='96000000-0000-0000-0000-000000000001'),'bidder');
 do $$ begin
   begin
-    perform public.set_bidding_member('96000000-0000-0000-0000-000000000005','bidder','96000000-0000-0000-0000-000000000001');
-    raise exception 'FAIL bidder accepted manager parent';
+    perform public.set_bidding_member('96000000-0000-0000-0000-000000000005','bidder','96000000-0000-0000-0000-000000000006');
+    raise exception 'FAIL bidder accepted bidder parent';
   exception when raise_exception then if SQLERRM like 'FAIL%' then raise; end if; end;
   begin
     perform public.set_bidding_member('96000000-0000-0000-0000-000000000001','bidder','96000000-0000-0000-0000-000000000003');

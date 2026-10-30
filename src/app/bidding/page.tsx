@@ -34,7 +34,7 @@ export default async function BiddingPage() {
   }
   const names=new Map(accounts.map(a=>[a.id,a]))
   return <AppShell user={user} area="bidding">
-    <PageHead title="Bidding" meta="Your bidding workspace · Owner → Manager → Team lead → Bidders" />
+    <PageHead title="Bidding" meta="Your bidding workspace · Owners oversee managers and bidders · Team leads are optional" />
     {failed ? <Notice tone="stop">Could not load bidding setup. Refresh before making changes.</Notice> :
       !owner && !members.some(m=>m.user_id===user.id) ? <Notice>Your bidding access has not been assigned yet. Ask a portal owner to add you to the bidding team.</Notice> : <>
         <BiddingTeam people={members.map(m=>({...m,name:names.get(m.user_id)?.full_name || names.get(m.user_id)?.email || 'Account',active:names.get(m.user_id)?.is_active ?? false}))}

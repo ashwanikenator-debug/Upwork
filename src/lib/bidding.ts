@@ -8,5 +8,6 @@ export function biddingTeam(people: BiddingPerson[], managerId: string, leadId: 
   const leads = people.filter(p => p.bidding_role === 'team_lead' && (!managerId || p.parent_id === managerId))
   const validLead = leads.some(p => p.user_id === leadId) ? leadId : ''
   const leadIds = new Set(leads.filter(p => !validLead || p.user_id === validLead).map(p => p.user_id))
-  return { managers, leads, bidders: people.filter(p => p.bidding_role === 'bidder' && leadIds.has(p.parent_id ?? '')) }
+  const directManagers=new Set(managers.filter(p=>!managerId || p.user_id===managerId).map(p=>p.user_id))
+  return { managers, leads, bidders: people.filter(p => p.bidding_role === 'bidder' && (leadIds.has(p.parent_id ?? '') || (!validLead && directManagers.has(p.parent_id ?? '')))) }
 }

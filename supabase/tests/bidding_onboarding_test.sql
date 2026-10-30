@@ -27,7 +27,7 @@ reset role;
 set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 do $$ begin
   begin
-    perform public.onboard_bidding_member('98000000-0000-0000-0000-000000000003','bidder','98000000-0000-0000-0000-000000000001','+919999999999');
+    perform public.onboard_bidding_member('98000000-0000-0000-0000-000000000003','bidder','98000000-0000-0000-0000-000000000003','+919999999999');
     raise exception 'FAIL invalid onboarding hierarchy';
   exception when raise_exception then if SQLERRM like 'FAIL%' then raise; end if; end;
   raise notice 'PASS invalid onboarding rejected atomically';

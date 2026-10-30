@@ -17,7 +17,7 @@ export function AddBiddingPerson({people}:{people:BiddingPerson[]}) {
   const [current,setCurrent]=useState<string|null>(null)
   const [pending,startTransition]=useTransition()
   const submitting=useRef(false)
-  const parents=people.filter(p=>p.active && p.bidding_role===(role==='bidder'?'team_lead':'manager'))
+  const parents=people.filter(p=>p.active && (p.bidding_role==='manager' || (role==='bidder' && p.bidding_role==='team_lead')))
   const remaining=pendingBiddingRows(rows)
   const completed=rows.filter(r=>r.result?.ok).length
   const started=rows.some(r=>r.result || r.uncertain)
@@ -48,7 +48,7 @@ export function AddBiddingPerson({people}:{people:BiddingPerson[]}) {
     <form className="mt-4 space-y-4" onSubmit={submit}>
       <fieldset disabled={pending || completed>0 || uncertain} className="grid gap-4 sm:grid-cols-2">
         <label className="text-sm">Bidding role<select className={inputClass('mt-1')} value={role} onChange={e=>{setRole(e.target.value as BiddingRole);setParent('');setErrors({})}}>{Object.entries(BIDDING_ROLES).map(([r,label])=><option key={r} value={r}>{label}</option>)}</select></label>
-        {role!=='manager' && <label className="text-sm">{role==='bidder'?'Team lead for this batch':'Manager for this batch'}<select required className={inputClass('mt-1')} value={parent} onChange={e=>setParent(e.target.value)}><option value="">Choose {role==='bidder'?'team lead':'manager'}</option>{parents.map(p=><option key={p.user_id} value={p.user_id}>{p.name}{p.parent_id?` · ${people.find(m=>m.user_id===p.parent_id)?.name ?? ''}`:''}</option>)}</select>{!parents.length && <span className="mt-1 block text-xs text-soft">Add a {role==='bidder'?'team lead':'manager'} first.</span>}</label>}
+        {role!=='manager' && <label className="text-sm">{role==='bidder'?'Reports to: manager or team lead':'Manager for this batch'}<select required className={inputClass('mt-1')} value={parent} onChange={e=>setParent(e.target.value)}><option value="">Choose {role==='bidder'?'manager or team lead':'manager'}</option>{parents.map(p=><option key={p.user_id} value={p.user_id}>{p.name} · {BIDDING_ROLES[p.bidding_role]}{p.parent_id?` · ${people.find(m=>m.user_id===p.parent_id)?.name ?? ''}`:''}</option>)}</select>{!parents.length && <span className="mt-1 block text-xs text-soft">Add a {role==='bidder'?'manager or team lead':'manager'} first.</span>}</label>}
       </fieldset>
       <p className="text-xs text-soft">Existing accounts keep their password and client-management access. WhatsApp numbers are saved; automatic WhatsApp sending is not enabled.</p>
       <div className="space-y-3">{rows.map((row,index)=><div key={row.id} className="rounded-lg border p-3">
