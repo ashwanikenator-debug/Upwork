@@ -58,6 +58,10 @@ export default async function InboxPage({
     assignee: assignee ?? null,
   })
 
+  if (data.loadError) {
+    return <AppShell user={user}><PageHead title="Inbox" /><Empty title="Conversations could not be loaded" href="/inbox" cta="Try again">The data service did not return a complete response. Your profiles and access have not been removed. Please retry; you do not need to reconnect Upwork.</Empty></AppShell>
+  }
+
   // Staff only by construction: v_sync_gaps filters on is_staff(), so this is
   // null for everyone else and the notice renders nothing.
   const supabase = await createClient()

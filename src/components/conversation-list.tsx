@@ -20,6 +20,7 @@ export function ConversationList({
   data: InboxData
   selectedRoomId?: string
 }) {
+  if (data.loadError) return <div role="alert" className="p-5 text-sm"><p>Conversation list could not be loaded. Your access has not changed.</p><Link href="/inbox" className="mt-3 inline-block underline">Retry inbox</Link></div>
   const { filters, rooms, tabCount, canRoute } = data
   const chips = activeChips(data)
 

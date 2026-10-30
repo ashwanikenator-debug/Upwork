@@ -1,0 +1,21 @@
+begin;
+reset role;
+set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+insert into auth.users(id,email) values('97000000-0000-0000-0000-000000000001','new-owner-no-grants@test.example');
+update public.app_users set role='owner' where id='97000000-0000-0000-0000-000000000001';
+select pg_temp.check('new owner has no explicit profile grants',(select count(*) from public.profile_grants where user_id='97000000-0000-0000-0000-000000000001'),0::bigint);
+create temp table owner_expected as select count(*) as profiles from public.upwork_profiles where revoked_at is null;
+grant select on owner_expected to authenticated;
+set local role authenticated;
+set request.jwt.claim.sub='97000000-0000-0000-0000-000000000001';
+select pg_temp.check('new owner sees every connected profile without grants',(select count(*) from public.v_profile_room_counts),(select profiles from owner_expected));
+select pg_temp.check('owner visible room set equals target permissions',
+  (select count(*) from public.up_rooms r where public.can_see_target('room',r.room_id) is distinct from (r.room_id in (select public.visible_room_ids()))),0::bigint);
+reset role;
+set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+update public.app_users set is_active=false where id='97000000-0000-0000-0000-000000000001';
+set local role authenticated;
+set request.jwt.claim.sub='97000000-0000-0000-0000-000000000001';
+select pg_temp.check('inactive owner gets no all-scope fast path',public.can_see_target('room','unassigned-room'),false);
+select pg_temp.check('inactive owner sees no profiles',(select count(*) from public.v_profile_room_counts),0::bigint);
+rollback;

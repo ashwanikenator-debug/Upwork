@@ -107,19 +107,20 @@ export type InboxData = {
   truncated: boolean
   /** No profile is connected, or none this member may see. */
   empty: boolean
+  loadError: boolean
 }
 
 export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<InboxData> {
   const supabase = await createClient()
 
   const [
-    { data: rooms },
-    { data: waits },
-    { data: assignments },
-    { data: participants },
-    { data: roomProfiles },
-    { data: profileCounts },
-    { data: members },
+    { data: rooms, error: roomsError },
+    { data: waits, error: waitsError },
+    { data: assignments, error: assignmentsError },
+    { data: participants, error: participantsError },
+    { data: roomProfiles, error: roomProfilesError },
+    { data: profileCounts, error: profileCountsError },
+    { data: members, error: membersError },
   ] = await Promise.all([
     // Every room, not a page of them.
     //
@@ -296,6 +297,7 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     canRoute: can(user, 'inbox:assign'),
     truncated: (rooms ?? []).length >= ROOM_FETCH_LIMIT,
     empty: counts.length === 0,
+    loadError: Boolean(roomsError || waitsError || assignmentsError || participantsError || roomProfilesError || profileCountsError || membersError),
   }
 }
 
