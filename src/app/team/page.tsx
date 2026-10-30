@@ -33,7 +33,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{mem
     </AppShell>
   }
   const [roster,grants,profiles,assignments,contacts,reporting]=await Promise.all([
-    allRows((a,b)=>db.from('app_users').select('id,email,full_name,role,is_active').order('id').range(a,b)),
+    allRows((a,b)=>db.from('app_users').select('id,email,full_name,role,is_active').neq('role','bidding_only').order('id').range(a,b)),
     allRows((a,b)=>db.from('profile_grants').select('user_id,profile_id,can_send').order('user_id').order('profile_id').range(a,b)),
     allRows((a,b)=>db.from('v_profiles').select('id,label').order('id').range(a,b)),
     allRows((a,b)=>db.from('assignments').select('assigned_to,target_id').eq('target_type','room').order('id').range(a,b)),

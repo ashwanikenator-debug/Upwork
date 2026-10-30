@@ -22,7 +22,7 @@ function chime() {
 }
 export function useNotifications() { return useContext(Context) }
 
-export function NotificationProvider({userId,children}:{userId:string;children:React.ReactNode}) {
+export function NotificationProvider({userId,children,disabled=false}:{userId:string;children:React.ReactNode;disabled?:boolean}) {
   const [count,setCount]=useState<number|null>(null)
   const [actionCount,setActionCount]=useState(0)
   const [sound,setSound]=useState(false)
@@ -46,6 +46,7 @@ export function NotificationProvider({userId,children}:{userId:string;children:R
     } catch { setError('Sound is unavailable. Visual alerts still work. Try Enable sound again.'); }
   }
   useEffect(()=>{
+    if(disabled)return
     const db=createClient(), key=`portal-alert-seen:${userId}`
     let live=true, busy=false, fallbackWatermark:number|null=null
     soundRef.current=soundUser===userId && audio?.state==='running'
@@ -87,7 +88,7 @@ export function NotificationProvider({userId,children}:{userId:string;children:R
     document.addEventListener('visibilitychange',refresh)
     window.addEventListener('portal-notifications-read',refresh)
     return ()=>{live=false;clearInterval(timer);if(dismissTimer.current)clearTimeout(dismissTimer.current);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('portal-notifications-read',refresh)}
-  },[userId])
+  },[userId,disabled])
   return <Context.Provider value={{count,actionCount,sound,pulse:Boolean(toast),error,toggleSound,preview}}>
     {children}
     {toast && <aside role="status" aria-live="polite" className="fixed bottom-20 right-4 z-50 w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-accent/30 bg-surface p-4 shadow-xl md:bottom-5">

@@ -98,23 +98,25 @@ export function AppShell({
   area?: 'clients' | 'bidding'
   breachedCount?: number
 }) {
+  const biddingOnly = user.role === 'bidding_only'
+  if (biddingOnly) area = 'bidding'
   return (
-    <NotificationProvider key={user.id} userId={user.id}><div className="flex min-h-screen">
+    <NotificationProvider key={user.id} userId={user.id} disabled={biddingOnly}><div className="flex min-h-screen">
       <DesktopNavigation userId={user.id}>
         <div className="px-5 py-4">
-          <Link href="/" className="block">
+          <Link href={biddingOnly ? "/bidding" : "/"} className="block">
             <span className="text-sm font-semibold tracking-tight">Upwork Agency Portal</span>
             <span className="mt-0.5 block text-[11px] text-faint">{clientEnv.NEXT_PUBLIC_AGENCY_NAME}</span>
           </Link>
         </div>
 
         <div className="px-3 pb-2">
-          <CommandPalette />
+          {!biddingOnly && <CommandPalette />}
         </div>
-        <WorkspaceSwitcher />
+        <WorkspaceSwitcher biddingOnly={biddingOnly} />
 
         <nav className="flex-1 overflow-y-auto px-2 py-2">
-          <NotificationLink />
+          {!biddingOnly && <NotificationLink />}
           {area === 'bidding' ? <NavGroup label="Bidding" items={[{href:'/bidding',label:'Dashboard & team'}]} user={user} /> : <>
           <NavGroup label="Work" items={WORK} user={user} />
           <ProfileReportNav user={user} />
@@ -140,8 +142,8 @@ export function AppShell({
       </DesktopNavigation>
 
       <div className="min-w-0 flex-1">
-        {!workspace && <div className="pt-2 md:hidden"><WorkspaceSwitcher /></div>}
-        <div className="flex min-h-10 flex-wrap items-center justify-between border-b md:hidden"><NotificationLink />{area === 'clients' && <><ProfileReportNav user={user} /><BillingNav compact />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</>}</div>
+        {!workspace && <div className="pt-2 md:hidden"><WorkspaceSwitcher biddingOnly={biddingOnly} /></div>}
+        <div className="flex min-h-10 flex-wrap items-center justify-between border-b md:hidden">{!biddingOnly && <NotificationLink />}{area === 'clients' && <><ProfileReportNav user={user} /><BillingNav compact />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</>}</div>
         {workspace ? (
           <main
             style={{ height: 'calc(100dvh - 5.75rem - env(safe-area-inset-bottom))' }}

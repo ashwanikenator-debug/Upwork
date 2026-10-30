@@ -8,11 +8,11 @@ import { MAX_INVITE_ROWS, pendingInviteRows, runInviteRows, validateInviteRows, 
 import { buttonClass, inputClass } from './ui'
 import { ACCOUNT_EMAIL_STATUS } from '@/lib/account-email'
 
-const newRow = (id: string, role: AppRole = 'team_member'): InviteRow => ({ id, email: '', fullName: '', whatsappPhone: '+91 ', role })
+const newRow = (id: string, role: InviteRow['role'] = 'team_member'): InviteRow => ({ id, email: '', fullName: '', whatsappPhone: '+91 ', role })
 
 export function InviteMember({ canCreateOwner, leads, managers, emailReady = false, ownersOnly = false }: { canCreateOwner: boolean; leads: { id: string; name: string }[]; managers: { id: string; name: string }[]; emailReady?: boolean; ownersOnly?: boolean }) {
   const ownerMode = ownersOnly && canCreateOwner
-  const initialRole: AppRole = ownerMode ? 'owner' : 'team_member'
+  const initialRole: InviteRow['role'] = ownerMode ? 'owner' : 'team_member'
   const formTitle = ownerMode ? 'Add owners' : 'Add members'
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<InviteRow[]>([newRow('first', initialRole)])
@@ -91,7 +91,7 @@ export function InviteMember({ canCreateOwner, leads, managers, emailReady = fal
             <label className="min-w-0 text-xs text-soft">Full name<input required maxLength={120} value={row.fullName} onChange={(e) => edit(row.id, { fullName: e.target.value })} className={inputClass('mt-1 min-w-0')} /></label>
             <label className="min-w-0 text-xs text-soft">Email<input required type="email" value={row.email} onChange={(e) => edit(row.id, { email: e.target.value })} className={inputClass('mt-1 min-w-0')} /></label>
             <label className="min-w-0 text-xs text-soft">WhatsApp (optional)<input type="tel" maxLength={80} value={row.whatsappPhone} onChange={(e) => edit(row.id, { whatsappPhone: e.target.value })} placeholder="+91 98765 43210" className={inputClass('mt-1 min-w-0')} /></label>
-            <label className="min-w-0 text-xs text-soft">Role<select value={row.role} onChange={(e) => edit(row.id, { role: e.target.value as AppRole, leadId: '', managerId: '' })} className={inputClass('mt-1 min-w-0')}>{roles.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}</select></label>
+            <label className="min-w-0 text-xs text-soft">Role<select value={row.role} onChange={(e) => edit(row.id, { role: e.target.value as InviteRow['role'], leadId: '', managerId: '' })} className={inputClass('mt-1 min-w-0')}>{roles.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}</select></label>
             {row.role === 'team_member' && <label className="min-w-0 text-xs text-soft sm:col-span-2">Team lead (required)
               <select required value={row.leadId ?? ''} onChange={(e) => edit(row.id, { leadId: e.target.value })} className={inputClass('mt-1')}>
                 <option value="">Who is this member’s team lead?</option>{leads.map((lead) => <option key={lead.id} value={lead.id}>{lead.name}</option>)}

@@ -32,10 +32,11 @@ export async function getCurrentUser(): Promise<AppUser | null> {
 }
 
 /** Require a signed-in, active user. Redirects to /login otherwise. */
-export async function requireUser(): Promise<AppUser> {
+export async function requireUser(options: { allowBidding?: boolean } = {}): Promise<AppUser> {
   const { user, error } = await currentUserState()
   if (!user) redirect(error ? `/login?error=${error}` : '/login')
   if (!user.is_active) redirect('/login?error=deactivated')
+  if (user.role === 'bidding_only' && !options.allowBidding) redirect('/bidding')
   return user
 }
 

@@ -19,7 +19,7 @@ export async function changeOwnPassword(input: {
   currentPassword: string
   newPassword: string
 }) {
-  const user = await requireUser()
+  const user = await requireUser({ allowBidding: true })
 
   const current = input.currentPassword
   const next = input.newPassword

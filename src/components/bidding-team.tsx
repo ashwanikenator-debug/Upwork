@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { saveBiddingMember } from '@/app/bidding/actions'
 import { BIDDING_ROLES, biddingTeam, type BiddingPerson, type BiddingRole } from '@/lib/bidding'
 import { buttonClass, inputClass } from './ui'
+import { AddBiddingPerson } from './add-bidding-person'
 
 export function BiddingTeam({people,accounts,canManage}:{people:BiddingPerson[];accounts:{id:string;name:string;email:string}[];canManage:boolean}) {
   const [manager,setManager]=useState('')
@@ -22,6 +23,7 @@ export function BiddingTeam({people,accounts,canManage}:{people:BiddingPerson[];
     setRole(existing?.bidding_role ?? 'manager');setParent(existing?.parent_id ?? '')
   }
   return <div className="space-y-5">
+    {canManage && <AddBiddingPerson people={people} />}
     <div className="grid gap-3 sm:grid-cols-3">{(['manager','team_lead','bidder'] as const).map(r=><div key={r} className="rounded-xl border bg-surface p-4"><p className="text-sm text-soft">{BIDDING_ROLES[r]}s</p><p className="mt-2 text-2xl font-semibold">{people.filter(p=>p.active && p.bidding_role===r).length}</p><p className="text-xs text-faint">Active · within your access</p></div>)}</div>
     <section className="rounded-xl border bg-surface p-5">
       <h2 className="font-semibold">Explore your bidding team</h2>
@@ -32,10 +34,11 @@ export function BiddingTeam({people,accounts,canManage}:{people:BiddingPerson[];
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="py-2">Bidder</th><th>Team lead</th><th>Manager</th><th>Status</th></tr></thead><tbody>{team.bidders.map(p=><tr key={p.user_id} className="border-b"><td className="py-3 pr-3">{p.name}</td><td className="pr-3">{nameOf(p.parent_id)}</td><td className="pr-3">{nameOf(people.find(l=>l.user_id===p.parent_id)?.parent_id ?? null)}</td><td>{p.active?'Active':'Inactive'}</td></tr>)}</tbody></table></div>
       {!team.bidders.length && <p className="py-5 text-sm text-soft">No bidders in this selection. Set up managers, then team leads, then their bidders.</p>}
     </section>
-    {canManage && <section className="rounded-xl border bg-surface p-5"><h2 className="font-semibold">Set up bidding reporting</h2><p className="mt-2 text-sm text-soft">Portal owners oversee every bidding team. A bidding role is separate from the person’s existing client-management role.</p>
+    {canManage && accounts.length>0 && <section className="rounded-xl border bg-surface p-5"><h2 className="font-semibold">Manage bidding team</h2><p className="mt-2 text-sm text-soft">Only your bidding people are listed here. Change their reporting without changing client-management access.</p>
+      <ul className="my-3 space-y-1 text-sm">{people.map(p=><li key={p.user_id}>{p.name} · {BIDDING_ROLES[p.bidding_role]} · {nameOf(p.parent_id)}{!p.active?' · Inactive':''}</li>)}</ul>
       <form className="mt-4 space-y-4" onSubmit={e=>{e.preventDefault();setMessage('');startTransition(async()=>{try{const result=await saveBiddingMember({userId:person,role,parentId:role==='manager'?null:parent});setMessage(result.error ?? 'Bidding reporting saved.')}catch{setMessage('Could not confirm the save. Refresh to check the current assignment before trying again.')}})}}>
         <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-3">
-          <label className="text-sm">Portal account<select required className={inputClass('mt-1')} value={person} onChange={e=>choosePerson(e.target.value)}><option value="">Choose a person</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name} · {a.email}</option>)}</select></label>
+          <label className="text-sm">Bidding person<select required className={inputClass('mt-1')} value={person} onChange={e=>choosePerson(e.target.value)}><option value="">Choose a person</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name} · {a.email}</option>)}</select></label>
           <label className="text-sm">Bidding role<select className={inputClass('mt-1')} value={role} onChange={e=>{setRole(e.target.value as BiddingRole);setParent('');setMessage('')}}>{Object.entries(BIDDING_ROLES).map(([r,label])=><option key={r} value={r}>{label}</option>)}</select></label>
           {role!=='manager' && <label className="text-sm">{role==='bidder'?'Reports to team lead':'Reports to manager'}<select required className={inputClass('mt-1')} value={parent} onChange={e=>setParent(e.target.value)}><option value="">Choose reporting person</option>{parents.filter(p=>p.user_id!==person).map(p=><option key={p.user_id} value={p.user_id}>{p.name}{p.bidding_role==='team_lead'?` · ${nameOf(p.parent_id)}`:''}</option>)}</select></label>}
         </fieldset>

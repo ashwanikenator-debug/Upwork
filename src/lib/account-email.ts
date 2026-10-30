@@ -25,7 +25,7 @@ export function accountEmailConfig(env: Record<string, string | undefined>) {
   } catch { return null }
 }
 
-export type WelcomeAccount = { email: string; fullName: string; password: string }
+export type WelcomeAccount = { email: string; fullName: string; password: string; workspace?: 'bidding' }
 export type WelcomeMessage = { from: { name: string; address: string }; to: string; subject: string; text: string }
 
 /** One recipient, plain text only. Never persist or log this object. */
@@ -35,7 +35,7 @@ export function welcomeMessage(account: WelcomeAccount, config: { from: string; 
     from: { name: 'Softtrix CRM', address: config.from },
     to: account.email,
     subject: 'Your Softtrix CRM account has been created',
-    text: `Hello ${account.fullName},\n\nYour Softtrix CRM account has been created.\n\nLogin: ${config.loginUrl}\nEmail: ${account.email}\nPassword: ${account.password}\n\nYou can sign in using these details. A password change is not required on first login. Keep this email private and do not forward your login details.\n\nYour assigned project chats will appear in Inbox. Contact your manager if you need access.\n\nSofttrix CRM`,
+    text: `Hello ${account.fullName},\n\nYour Softtrix CRM account has been created.\n\nLogin: ${config.loginUrl}\nEmail: ${account.email}\nPassword: ${account.password}\n\nYou can sign in using these details. A password change is not required on first login. Keep this email private and do not forward your login details.\n\n${account.workspace === 'bidding' ? 'Open the Bidding workspace after signing in. Your bidding reporting role has been assigned.' : 'Your assigned project chats will appear in Inbox. Contact your manager if you need access.'}\n\nSofttrix CRM`,
   }
 }
 

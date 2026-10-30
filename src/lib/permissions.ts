@@ -42,6 +42,7 @@ export type Capability =
   | 'performance:edit'
 
 const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
+  bidding_only: [],
   owner: [
     'execution:read',
     'inbox:read_all',
@@ -105,7 +106,7 @@ export type InboxScope = 'all' | 'assigned_or_unassigned' | 'assigned' | 'none'
 export function inboxScope(user: Pick<AppUser, 'role'>): InboxScope {
   if (can(user, 'inbox:read_all')) return 'all'
   if (can(user, 'inbox:read_unassigned')) return 'assigned_or_unassigned'
-  if (ROLE_CAPABILITIES[user.role]) return 'assigned'
+  if (user.role !== 'bidding_only' && ROLE_CAPABILITIES[user.role]) return 'assigned'
   return 'none'
 }
 
@@ -119,6 +120,7 @@ export const INBOX_SCOPE_COPY: Record<InboxScope, string> = {
 }
 
 export const ROLE_LABELS: Record<AppRole, string> = {
+  bidding_only: 'Bidding workspace',
   owner: 'Owner',
   manager: 'Manager',
   team_lead: 'Team lead',
@@ -127,6 +129,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
 }
 
 export const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
+  bidding_only: 'Bidding team access only. Client-management access is not included.',
   owner: 'Full access, and the only role that can change roles.',
   manager: 'All conversations and the roster. Cannot change roles.',
   team_lead: 'Assigned conversations, replies, approvals, and execution plans for their reporting team.',

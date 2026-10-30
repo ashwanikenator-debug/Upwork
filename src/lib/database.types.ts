@@ -6,7 +6,7 @@
  * (up_*) land in Phase 3 with the sync worker.
  */
 
-export type AppRole = 'owner' | 'manager' | 'team_lead' | 'team_member' | 'bidder'
+export type AppRole = 'owner' | 'manager' | 'team_lead' | 'team_member' | 'bidder' | 'bidding_only'
 export type AssignmentTarget = 'room' | 'job'
 export type DraftStatus = 'draft' | 'in_review' | 'submitted' | 'discarded'
 
@@ -624,6 +624,7 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      onboard_bidding_member: { Args: { p_user_id: string; p_role: string; p_parent_id: string | null; p_phone: string | null }; Returns: undefined }
       set_bidding_member: { Args: { p_user_id: string; p_role: string; p_parent_id: string | null }; Returns: undefined }
       assign_conversation: { Args: {p_room:string;p_member:string|null;p_actor:string;p_expected:string|null}; Returns:number }
       chat_assignment_context: { Args:{p_room:string}; Returns:{assignedTo:string|null;leadId:string|null;contractId:string|null;canAssign:boolean;memberIds:string[];observers:{id:string;name:string}[];secondaryOnly:boolean}|null }

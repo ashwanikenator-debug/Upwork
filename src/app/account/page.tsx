@@ -8,7 +8,7 @@ import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
 import { accountMailReady } from '@/lib/account-email-server'
 
 export default async function AccountPage() {
-  const user = await requireUser()
+  const user = await requireUser({ allowBidding: true })
 
   return (
     <AppShell user={user}>
@@ -36,7 +36,7 @@ export default async function AccountPage() {
             </div>
           </dl>
           <p className="mt-3 text-xs text-faint">
-            Your name and role are set by an owner from the Team page.
+            {user.role === 'bidding_only' ? 'Your bidding role is managed by a portal owner in the Bidding workspace.' : 'Your name and role are set by an owner from the Team page.'}
           </p>
           {['owner', 'manager', 'team_lead'].includes(user.role) && (
             <Link href="/team" className="mt-3 inline-block text-sm underline underline-offset-2">Manage WhatsApp number</Link>
