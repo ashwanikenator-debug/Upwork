@@ -632,6 +632,7 @@ export type Database = {
       can_connect_bidding_profile: {Args:Record<string,never>;Returns:boolean}
       store_bidding_profile: {Args:{p_actor:string;p_data:Record<string,unknown>};Returns:string}
       set_bidding_profile_username: {Args: {p_profile:string;p_username:string}; Returns: undefined}
+      bidding_upwork_report: {Args:{p_from:string;p_to:string;p_profile:string|null;p_offset?:number};Returns:import('./bidding-import').UpworkBiddingReport}
       bidding_activity_report: {Args:{p_from:string;p_to:string;p_group:string;p_profile:string|null;p_manager:string|null;p_person:string|null};Returns:import('./bidding-reports').BiddingReport}
       bidding_tracker_options: {Args: Record<string, never>; Returns: import('./bidding-tracker').TrackerOptions}
       assign_bidding_profile: {Args: {p_profile:string;p_bidder:string;p_handlers:string[]}; Returns: string}
