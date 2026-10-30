@@ -462,6 +462,7 @@ type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
 export type Database = {
   public: {
     Tables: {
+      bidding_members: Table<import('./bidding').BiddingMember>
       up_billing_total_jobs: Table<{contract_id:string;profile_id:string;pending:import('./upwork/lifetime-hours').HoursRange[];total:number;status:string;requested_at:string;updated_at:string}, {contract_id:string;profile_id:string;pending:import('./upwork/lifetime-hours').HoursRange[];total?:number;status?:string;requested_at?:string;updated_at?:string}>
       up_billing_details: Table<{contract_id:string;total_hours:number|null;hours_complete:boolean;milestones:import('./upwork/types').Milestone[]|null;fetched_at:string}, {contract_id:string;total_hours?:number|null;hours_complete?:boolean;milestones?:import('./upwork/types').Milestone[]|null;fetched_at?:string}>
       billing_report_access: Table<{user_id:string;granted_by:string|null;granted_at:string}>
@@ -623,6 +624,7 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      set_bidding_member: { Args: { p_user_id: string; p_role: string; p_parent_id: string | null }; Returns: undefined }
       assign_conversation: { Args: {p_room:string;p_member:string|null;p_actor:string;p_expected:string|null}; Returns:number }
       chat_assignment_context: { Args:{p_room:string}; Returns:{assignedTo:string|null;leadId:string|null;contractId:string|null;canAssign:boolean;memberIds:string[];observers:{id:string;name:string}[];secondaryOnly:boolean}|null }
       set_chat_observer: { Args:{p_room:string;p_member:string;p_enabled:boolean;p_actor:string;p_expected:string|null}; Returns:undefined }

@@ -12,6 +12,7 @@ import { NotificationProvider } from '@/components/notification-provider'
 import { DesktopNavigation } from '@/components/workspace-layout'
 import { ProfileReportNav } from '@/components/profile-report-nav'
 import { BillingNav } from '@/components/billing-nav'
+import { WorkspaceSwitcher } from '@/components/workspace-switcher'
 
 /**
  * A left rail rather than a top bar.
@@ -82,6 +83,7 @@ export function AppShell({
    */
   workspace = false,
   wide = false,
+  area = 'clients',
   /**
    * Breached conversations, for the mobile badge. Passed in rather than queried
    * here so the shell stays free of data loading — only the inbox and the board
@@ -93,6 +95,7 @@ export function AppShell({
   children: React.ReactNode
   workspace?: boolean
   wide?: boolean
+  area?: 'clients' | 'bidding'
   breachedCount?: number
 }) {
   return (
@@ -108,14 +111,17 @@ export function AppShell({
         <div className="px-3 pb-2">
           <CommandPalette />
         </div>
+        <WorkspaceSwitcher />
 
         <nav className="flex-1 overflow-y-auto px-2 py-2">
           <NotificationLink />
+          {area === 'bidding' ? <NavGroup label="Bidding" items={[{href:'/bidding',label:'Dashboard & team'}]} user={user} /> : <>
           <NavGroup label="Work" items={WORK} user={user} />
           <ProfileReportNav user={user} />
           <BillingNav />
           <NavGroup label="Manage" items={MANAGE} user={user} />
           {user.role === 'team_lead' && <NavGroup label="Account" items={[{ href: '/team', label: 'My contact number' }]} user={user} />}
+          </>}
         </nav>
 
         <div className="border-t border-line p-3">
@@ -134,7 +140,8 @@ export function AppShell({
       </DesktopNavigation>
 
       <div className="min-w-0 flex-1">
-        <div className="flex min-h-10 flex-wrap items-center justify-between border-b md:hidden"><NotificationLink /><ProfileReportNav user={user} /><BillingNav compact />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</div>
+        {!workspace && <div className="pt-2 md:hidden"><WorkspaceSwitcher /></div>}
+        <div className="flex min-h-10 flex-wrap items-center justify-between border-b md:hidden"><NotificationLink />{area === 'clients' && <><ProfileReportNav user={user} /><BillingNav compact />{can(user,'execution:read') && <Link href="/workload" className="px-3 text-sm underline">Work plans</Link>}</>}</div>
         {workspace ? (
           <main
             style={{ height: 'calc(100dvh - 5.75rem - env(safe-area-inset-bottom))' }}
@@ -152,7 +159,7 @@ export function AppShell({
         )}
       </div>
 
-      <MobileTabs tabs={mobileTabs(user)} breached={breachedCount ?? 0} />
+      <MobileTabs tabs={area === 'bidding' ? [{href:'/bidding',label:'Bidding',icon:'home'},{href:'/account',label:'Account',icon:'account'}] : mobileTabs(user)} breached={breachedCount ?? 0} />
     </div></NotificationProvider>
   )
 }
