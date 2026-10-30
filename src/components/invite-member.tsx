@@ -8,18 +8,21 @@ import { MAX_INVITE_ROWS, pendingInviteRows, runInviteRows, validateInviteRows, 
 import { buttonClass, inputClass } from './ui'
 import { ACCOUNT_EMAIL_STATUS } from '@/lib/account-email'
 
-const newRow = (id: string): InviteRow => ({ id, email: '', fullName: '', whatsappPhone: '+91 ', role: 'team_member' })
+const newRow = (id: string, role: AppRole = 'team_member'): InviteRow => ({ id, email: '', fullName: '', whatsappPhone: '+91 ', role })
 
-export function InviteMember({ canCreateOwner, leads, managers, emailReady = false }: { canCreateOwner: boolean; leads: { id: string; name: string }[]; managers: { id: string; name: string }[]; emailReady?: boolean }) {
+export function InviteMember({ canCreateOwner, leads, managers, emailReady = false, ownersOnly = false }: { canCreateOwner: boolean; leads: { id: string; name: string }[]; managers: { id: string; name: string }[]; emailReady?: boolean; ownersOnly?: boolean }) {
+  const ownerMode = ownersOnly && canCreateOwner
+  const initialRole: AppRole = ownerMode ? 'owner' : 'team_member'
+  const formTitle = ownerMode ? 'Add owners' : 'Add members'
   const [open, setOpen] = useState(false)
-  const [rows, setRows] = useState<InviteRow[]>([newRow('first')])
+  const [rows, setRows] = useState<InviteRow[]>([newRow('first', initialRole)])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [current, setCurrent] = useState<string | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
   const [copyStatus, setCopyStatus] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
   const submitting = useRef(false)
-  const roles: AppRole[] = canCreateOwner
+  const roles: AppRole[] = ownerMode ? ['owner'] : canCreateOwner
     ? ['team_member', 'team_lead', 'bidder', 'manager', 'owner']
     : ['team_member', 'team_lead', 'bidder', 'manager']
   const remaining = pendingInviteRows(rows)
@@ -31,7 +34,7 @@ export function InviteMember({ canCreateOwner, leads, managers, emailReady = fal
   }
   function close() {
     setOpen(false)
-    setRows([newRow('first')])
+    setRows([newRow('first', initialRole)])
     setErrors({})
     setCopyStatus({})
     setConfirmClose(false)
@@ -56,18 +59,18 @@ export function InviteMember({ canCreateOwner, leads, managers, emailReady = fal
     })
   }
 
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className={buttonClass('primary')}>Add members</button>
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className={buttonClass('primary')}>{ownerMode ? 'Add owner' : formTitle}</button>
 
   return <section className="min-w-0 rounded-[--radius] border bg-surface p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-semibold">Add members</h2>
+      <h2 className="font-semibold">{formTitle}</h2>
       <button type="button" disabled={pending} onClick={() => {
         if (rows.some((r) => r.result || r.fullName || r.email || (r.whatsappPhone?.trim() && r.whatsappPhone.trim() !== '+91'))) setConfirmClose(true)
         else close()
       }} className={buttonClass('quiet', 'sm')}>Close</button>
     </div>
-    <p className="mt-2 text-xs text-soft">Use Add more for another person, then Create members once. Up to {MAX_INVITE_ROWS} people per batch. Each account gets its own password and Activity entry.</p>
-    <p className={`mt-2 text-xs ${emailReady ? 'text-soft' : 'text-warn'}`}>{emailReady ? 'Each successfully configured account receives an individual welcome email with its login details. No password change is required on first login. Check each delivery status below.' : 'Automatic welcome emails are not enabled or fully configured. Created accounts will still work; share each person’s login details privately.'}</p>
+    <p className="mt-2 text-xs text-soft">Use Add more for another person, then create the accounts once. Up to {MAX_INVITE_ROWS} people per batch. Each account gets its own password and Activity entry.</p>
+    <p className={`mt-2 text-xs ${emailReady ? 'text-soft' : 'text-warn'}`}>{emailReady ? 'After each account is configured, we attempt to send an individual welcome email with its login details. Check the status below; mail-server acceptance does not confirm inbox delivery. No password change is required on first login.' : 'Automatic welcome emails are not enabled or fully configured. Created accounts will still work; share each person’s login details privately.'}</p>
     {confirmClose && <div role="alert" className="mt-3 rounded border border-warn p-3 text-sm">
       Closing clears the entered details and generated passwords shown here. If email was not accepted, copy the login details for private sharing first. Created accounts will remain.
       <div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={close} className={buttonClass('danger', 'sm')}>Clear form and close</button><button type="button" onClick={() => setConfirmClose(false)} className={buttonClass('quiet', 'sm')}>Keep open</button></div>
@@ -122,10 +125,10 @@ export function InviteMember({ canCreateOwner, leads, managers, emailReady = fal
       })}
       <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         <button type="button" disabled={pending || rows.length >= MAX_INVITE_ROWS} onClick={() => {
-          setRows((items) => items.length < MAX_INVITE_ROWS ? [...items, newRow(crypto.randomUUID())] : items)
+          setRows((items) => items.length < MAX_INVITE_ROWS ? [...items, newRow(crypto.randomUUID(), initialRole)] : items)
           setConfirmClose(false)
         }} className={buttonClass()}>+ Add more</button>
-        <button type="submit" disabled={pending || !remaining.length || confirmClose} className={buttonClass('primary')}>{pending ? 'Creating members…' : `Create ${remaining.length} member${remaining.length === 1 ? '' : 's'}`}</button>
+        <button type="submit" disabled={pending || !remaining.length || confirmClose} className={buttonClass('primary')}>{pending ? 'Creating accounts…' : `Create ${remaining.length} ${ownerMode ? 'owner' : 'member'}${remaining.length === 1 ? '' : 's'}`}</button>
         <p role="status" aria-live="polite" className="text-xs text-soft">{created} created · {remaining.length} remaining</p>
       </div>
       <p className="text-xs text-faint">+91 is prefilled: enter the 10-digit mobile number. Change the prefix for another country. No number is saved if only +91 remains. Successful rows are skipped on retry. Keep this page open until creation finishes and you have copied the login details.</p>

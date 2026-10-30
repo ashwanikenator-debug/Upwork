@@ -1,9 +1,11 @@
 import Link from 'next/link'
 import { AppShell } from '@/components/app-shell'
 import { ChangePassword } from '@/components/change-password'
+import { InviteMember } from '@/components/invite-member'
 import { PageHead, Panel } from '@/components/ui'
 import { requireUser } from '@/lib/auth'
-import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
+import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
+import { accountMailReady } from '@/lib/account-email-server'
 
 export default async function AccountPage() {
   const user = await requireUser()
@@ -45,6 +47,14 @@ export default async function AccountPage() {
           <ChangePassword />
         </Panel>
       </div>
+      {can(user, 'roles:manage') && (
+        <section className="mt-5 max-w-3xl rounded-[--radius] border bg-surface p-5">
+          <h2 className="font-semibold">Portal owners</h2>
+          <p className="mb-4 mt-2 text-sm text-soft">Add another owner using their name and email. Owners have full portal access, including managing people and changing roles.</p>
+          <InviteMember canCreateOwner ownersOnly leads={[]} managers={[]} emailReady={accountMailReady()} />
+          <Link href="/team" className="mt-4 block text-sm underline underline-offset-2">Manage existing accounts and roles</Link>
+        </section>
+      )}
     </AppShell>
   )
 }
