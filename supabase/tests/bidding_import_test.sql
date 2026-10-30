@@ -20,6 +20,11 @@ insert into public.bidding_upwork_items(profile_id,entity_key,source,source_kind
 insert into public.bidding_import_coverage(profile_id,period_start,period_end,proposals_complete,direct_complete) values('aaaaaaaa-0000-0000-0000-000000000001','2026-10-01','2026-10-30',true,true);
 insert into public.bidding_connects_daily values('aaaaaaaa-0000-0000-0000-000000000001','2026-10-01',20,20,4,8);
 insert into public.bidding_connects_coverage values('aaaaaaaa-0000-0000-0000-000000000001','2026-10-01','2026-10-30',true,'{}',now(),now());
+insert into public.bidding_contracts(profile_id,contract_id,started_at,entity_key,fetched_at) values
+('aaaaaaaa-0000-0000-0000-000000000001','won-invite','2026-10-11 00:00:00+00','p2',now()),
+('aaaaaaaa-0000-0000-0000-000000000001','unmatched','2026-10-15 00:00:00+00',null,now()),
+('aaaaaaaa-0000-0000-0000-000000000001','before-india-month','2026-09-30 18:29:59+00',null,now());
+insert into public.bidding_contract_coverage values('aaaaaaaa-0000-0000-0000-000000000001','2026-10-01','2026-10-30',true,'{}',now());
 do $$ begin
  update public.bidding_upwork_items set source='direct_enquiry' where entity_key='p2';
  raise exception 'FAIL invitation was reclassified';
@@ -29,6 +34,8 @@ do $$ begin
  raise exception 'FAIL duplicate import created';
 exception when unique_violation then raise notice 'PASS import identity deduplicates'; end $$;
 set local role authenticated;
+select pg_temp.check('projects use contract start date and India boundary',jsonb_array_length(public.bidding_conversion_report('2026-10-01','2026-10-30')->'contracts'),2);
+select pg_temp.check('contract reads cannot change verified invitation source',(select source from public.bidding_upwork_items where entity_key='p2'),'invitation');
 select pg_temp.check('Connects wallet spend uses requested dates',(public.bidding_connects_report('2026-10-01','2026-10-30')->'profiles'->0->>'spent_min')::int,20);
 select pg_temp.check('ambiguous returns preserve upper bound',(public.bidding_connects_report('2026-10-01','2026-10-30')->'profiles'->0->>'returned_max')::int,8);
 select pg_temp.check('unimported Connects range has no fake zero',jsonb_array_length(public.bidding_connects_report('2026-09-01','2026-09-30')->'profiles'),0);
@@ -52,12 +59,14 @@ select pg_temp.check('enquiry handler does not inherit all profile history',(sel
 set request.jwt.claim.sub='9e000000-0000-0000-0000-000000000002';
 select pg_temp.check('other manager cannot see totals',(public.bidding_upwork_report('2026-10-01','2026-10-30')->>'itemCount')::int,0);
 select pg_temp.check('other manager cannot see Connects totals',jsonb_array_length(public.bidding_connects_report('2026-10-01','2026-10-30')->'profiles'),0);
+select pg_temp.check('other manager cannot see contracts',jsonb_array_length(public.bidding_conversion_report('2026-10-01','2026-10-30')->'contracts'),0);
 reset role;
 set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 select public.assign_bidding_profile('aaaaaaaa-0000-0000-0000-000000000001','9e000000-0000-0000-0000-000000000004','{}'::uuid[]);
 set local role authenticated;
 set request.jwt.claim.sub='9e000000-0000-0000-0000-000000000001';
 select pg_temp.check('old manager loses imported profile visibility',(select count(*) from public.bidding_upwork_items),0::bigint);
+select pg_temp.check('old manager loses contract visibility',(select count(*) from public.bidding_contracts),0::bigint);
 reset role;
 update public.app_users set is_active=false where id='9e000000-0000-0000-0000-000000000004';
 set local role authenticated;

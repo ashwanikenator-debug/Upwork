@@ -5,6 +5,7 @@ import {PageHead,Notice,buttonClass,inputClass} from '@/components/ui'
 import {requireUser} from '@/lib/auth'
 import {createClient} from '@/lib/supabase/server'
 import {indiaDate,reportFiltersSchema} from '@/lib/bidding-reports'
+import {conversionSummary,observedConversionRate} from '@/lib/bidding-conversions'
 
 type Params={from?:string;to?:string;profile?:string;page?:string}
 const sourceName={bid:'Bid',direct_enquiry:'Direct message',invitation:'Invitation'}
@@ -17,13 +18,20 @@ export default async function BiddingReportsPage({searchParams}:{searchParams:Pr
  const page=Number(params.page??'1')
  if(!parsed.success||!Number.isInteger(page)||page<1||page>1001)return <AppShell user={user} area="bidding"><PageHead title="Bidding activity"/><Notice tone="stop">Choose valid dates and a range of up to 366 days. <Link href="/bidding/reports" className="underline">Reset filters</Link>.</Notice></AppShell>
  const f=parsed.data,db=await createClient()
- const [options,result,connects]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.rpc('bidding_upwork_report',{p_from:f.from,p_to:f.to,p_profile:f.profile,p_offset:(page-1)*100}),db.rpc('bidding_connects_report',{p_from:f.from,p_to:f.to,p_profile:f.profile})])
+ const [options,result,connects,conversions]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.rpc('bidding_upwork_report',{p_from:f.from,p_to:f.to,p_profile:f.profile,p_offset:(page-1)*100}),db.rpc('bidding_connects_report',{p_from:f.from,p_to:f.to,p_profile:f.profile}),db.rpc('bidding_conversion_report',{p_from:f.from,p_to:f.to,p_profile:f.profile})])
  if(options.error||result.error||!options.data||!result.data)return <AppShell user={user} area="bidding"><PageHead title="Bidding activity"/><Notice tone="stop">The activity report could not load. No totals are shown until the request succeeds. <Link href="/bidding/reports" className="underline">Try again</Link>.</Notice></AppShell>
  const report=result.data,profiles=options.data.profiles.filter(p=>!f.profile||p.id===f.profile)
  const name=(id:string)=>{const p=options.data!.profiles.find(p=>p.id===id);return p?`${p.label}${p.username?` · ${p.username}`:''}`:'Profile'}
  const coverage=(id:string)=>report.coverage.filter(c=>c.profile_id===id).sort((a,b)=>b.fetched_at.localeCompare(a.fetched_at))[0]
  const latest=report.coverage.map(c=>c.fetched_at).sort().at(-1)
  const completed=profiles.filter(p=>coverage(p.id)?.proposals_complete).length
+ const wins=conversions.data?conversionSummary(conversions.data,f.from,f.to):null
+ const contractCoverage=conversions.data?.coverage.length??0
+ const wallets=connects.data?.profiles??[]
+ const spend=wallets.reduce((s,c)=>s+c.spent_min,0),spendMax=wallets.reduce((s,c)=>s+c.spent_max,0)
+ const returned=wallets.reduce((s,c)=>s+c.returned_min,0),returnedMax=wallets.reduce((s,c)=>s+c.returned_max,0)
+ const quantity=(min:number,max:number)=>min===max?min.toLocaleString():`${min.toLocaleString()}–${max.toLocaleString()}`
+ const usd=(n:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n*15/100)
  const query=(nextPage:number)=>'/bidding/reports?'+new URLSearchParams({from:f.from,to:f.to,...(f.profile?{profile:f.profile}:{}),page:String(nextPage)})
  return <AppShell user={user} area="bidding" wide>
   <PageHead title="Bidding activity" meta="Upwork activity saved in your CRM · Dates in India time"/>
@@ -34,11 +42,15 @@ export default async function BiddingReportsPage({searchParams}:{searchParams:Pr
    <label className="min-w-0 text-sm">Profile<select name="profile" defaultValue={f.profile??''} className={inputClass('mt-1')}><option value="">All visible profiles</option>{options.data.profiles.map(p=><option key={p.id} value={p.id}>{name(p.id)}</option>)}</select></label>
    <div className="flex items-end gap-3"><button className={buttonClass('primary')}>Apply filters</button><Link className={buttonClass()} href="/bidding/reports">Reset</Link></div>
   </form>
-  <div className="mb-5 grid gap-4 sm:grid-cols-3">{[
-   {title:'Bid',value:report.totals.bids,hint:report.totals.provisional?'Proposal records · source split provisional':'Imported bid records'},
-   {title:'Direct message',value:report.totals.direct_messages,hint:'New client-started one-to-one conversations'},
-   {title:'Invitation',value:report.totals.invitations,hint:'Dated invitation activity, including accepted invitations'},
-  ].map(card=><section key={card.title} className="rounded-xl border border-line bg-surface p-5"><h2 className="text-sm text-soft">{card.title}</h2><p className="mt-2 text-3xl font-semibold">{report.coverage.length?card.value:'—'}</p><p className="mt-2 text-xs text-soft">{card.hint}</p></section>)}</div>
+  <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{[
+   {title:'Bid',source:'bid' as const,value:report.totals.bids,hint:report.totals.provisional?'Source split provisional':'Imported bids'},
+   {title:'Direct message',source:'direct_enquiry' as const,value:report.totals.direct_messages,hint:'New client-started conversations'},
+   {title:'Invitation',source:'invitation' as const,value:report.totals.invitations,hint:'Dated responses; received total unavailable'},
+  ].map(card=>{const win=wins?.sources[card.source];const rate=win&&win.convertedActivities>0?observedConversionRate(win.convertedActivities,card.value):null;return <section key={card.title} className="min-w-0 rounded-xl border border-line bg-surface p-4"><h2 className="text-sm text-soft">{card.title}</h2><p className="mt-2 text-3xl font-semibold tabular-nums">{report.coverage.length?card.value:'—'}</p><p className="mt-2 min-h-8 text-xs text-soft">{card.hint}</p><div className="mt-3 border-t border-line pt-3 text-sm"><p>Matched projects <strong>{contractCoverage?win?.projects??0:'—'}</strong>{win?.provisional&&<span className="text-xs text-soft"> · provisional</span>}</p><p className="mt-1 text-xs text-soft">Observed conversion {rate??'—'}{rate?' · partial':''}</p></div></section>})}
+   <section className="min-w-0 rounded-xl border border-line bg-surface p-4"><h2 className="text-sm text-soft">Connects recorded</h2><p className="mt-2 text-3xl font-semibold tabular-nums">{wallets.length?quantity(spend,spendMax):'—'}</p><p className="mt-2 text-xs text-soft">Wallet history · bid reconciliation incomplete</p><p className="mt-3 border-t border-line pt-3 text-sm">Returned {wallets.length?quantity(returned,returnedMax):'—'}</p></section>
+   <section className="min-w-0 rounded-xl border border-line bg-surface p-4"><h2 className="text-sm text-soft">Connects value (USD)</h2><p className="mt-2 text-3xl font-semibold tabular-nums">{wallets.length?spend===spendMax?usd(spend):`${usd(spend)}–${usd(spendMax)}`:'—'}</p><p className="mt-2 text-xs text-soft">Recorded Connects × $0.15</p><p className="mt-3 border-t border-line pt-3 text-xs text-soft">Before returns and taxes. Not the full cost of all bids.</p></section>
+  </div>
+  <section className="mb-5 rounded-xl border border-line bg-surface p-4" aria-label="Project conversions"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Projects started in this period</h2><strong className="text-2xl tabular-nums">{contractCoverage?wins?.total:'—'}</strong></div><p className="mt-2 text-sm text-soft">{conversions.error?'Project data could not load. Refresh to retry.':contractCoverage?`${wins?.unmatched??0} projects still need source attribution. ${contractCoverage} of ${profiles.length} visible profiles checked.`:'Contract history has not been imported for this period.'}</p><details className="mt-3 text-xs text-soft"><summary className="cursor-pointer">How conversion is calculated</summary><p className="mt-2">Observed conversion = distinct activity records from this date range linked to a project started in this range ÷ tracked activity in that category. It is a partial matched rate, not a final success rate. Invitation uses dated responses, not all received invitations. Unmatched projects may originate before this period and are not guessed into a category. A dash means the rate is not established, not zero.</p></details></section>
   <Notice>{report.coverage.length?<><strong>Partial historical coverage.</strong> {completed} of {profiles.length} visible profiles have all proposal pages checked. {report.totals.invitation_responses} invitation responses use their proposal date; received-date totals are unavailable. {report.undatedInvitations.toLocaleString()} undated historical invitations are excluded. {report.totals.provisional>0&&<>The original source of {report.totals.provisional} proposal records is unavailable, so their placement under Bid is provisional.</>}</>:<>This date range has not been imported for the selected profiles. An empty report does not mean zero Upwork activity.</>}</Notice>
   {latest&&<p className="my-4 text-xs text-soft">Snapshot collected {formatTime(latest)}. This report reads saved data; Refresh does not fetch new Upwork activity.</p>}
   {connects.error&&<Notice>Connects history could not load. Refresh the report to retry; missing values are not zero.</Notice>}
