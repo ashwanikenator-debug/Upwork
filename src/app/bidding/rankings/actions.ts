@@ -1,0 +1,77 @@
+'use server'
+import {revalidatePath} from 'next/cache'
+import {z} from 'zod'
+import {requireUser} from '@/lib/auth'
+import {createClient} from '@/lib/supabase/server'
+import {createAdminClient} from '@/lib/supabase/admin'
+import {loadProfile} from '@/lib/upwork/profiles'
+import {callTool} from '@/lib/upwork/mcp-client'
+import {parseRankingPage,rankProfiles,parseDemandPage,countDemand,type SearchResult,type DemandJob} from '@/lib/keyword-rankings'
+
+export async function addRankingKeyword(query:string){
+ const user=await requireUser({allowBidding:true})
+ if(user.role!=='owner')return{error:'Only portal owners can manage this dashboard.'}
+ const parsed=z.string().trim().min(2).max(80).safeParse(query.replace(/\s+/g,' '))
+ if(!parsed.success)return{error:'Enter a keyword between 2 and 80 characters.'}
+ const db=await createClient()
+ const {error}=await db.from('bidding_ranking_keywords').insert({query:parsed.data})
+ if(error)return{error:error.code==='23505'?'This keyword is already tracked.':'Could not add this keyword. Try again.'}
+ revalidatePath('/bidding/rankings');return{ok:true}
+}
+
+export async function checkKeyword(input:{keywordId:string;referenceId:string;kind:'ranking'|'demand'}){
+ const actor=await requireUser({allowBidding:true})
+ if(actor.role!=='owner')return{error:'Only portal owners can run these checks.'}
+ const parsed=z.object({keywordId:z.uuid(),referenceId:z.uuid(),kind:z.enum(['ranking','demand'])}).safeParse(input)
+ if(!parsed.success)return{error:'Choose a keyword and search account.'}
+ const {keywordId,referenceId,kind}=parsed.data,db=await createClient()
+ const [keyword,options]=await Promise.all([db.from('bidding_ranking_keywords').select('*').eq('id',keywordId).eq('active',true).single(),db.rpc('bidding_tracker_options',{})])
+ if(keyword.error||options.error||!options.data?.profiles.some(p=>p.id===referenceId&&p.connected))return{error:'Could not load the keyword or connected search account. Refresh and try again.'}
+ if(kind==='demand'&&keyword.data.query.split(/\s+/).length>3)return{error:'Job-demand title searches support up to three words. Add a shorter keyword.'}
+ const claimed=await db.rpc('start_bidding_ranking',{p_keyword:keywordId,p_reference:referenceId,p_kind:kind})
+ if(claimed.error||!claimed.data)return{error:claimed.error?.code==='55000'?claimed.error.message:'Could not start this check. Refresh and try again.'}
+ const runId=claimed.data,admin=createAdminClient()
+ const run=await db.from('bidding_ranking_runs').select('*').eq('id',runId).single()
+ const rows:SearchResult[]=[],jobs:DemandJob[]=[],seen=new Set<string>()
+ let complete=false,message:string|null=null,checked=0
+ try{
+  if(run.error)throw Error('Check context unavailable')
+  const user=await loadProfile(referenceId,actor.id),signal=AbortSignal.timeout(45_000)
+  let offset=0,cursor:string|undefined
+  const cursors=new Set<string>()
+  for(let page=0;page<4;page++){
+   if(page)await new Promise(resolve=>setTimeout(resolve,5000))
+   signal.throwIfAborted()
+   if(kind==='ranking'){
+    const raw=await callTool(user,'find_freelancers','search',{query:keyword.data.query,limit:25,offset,talent_type:'freelancer'},{priority:'background',signal})
+    const result=parseRankingPage(raw)
+    // A repeated organic (or paid) identity means pagination is unstable.
+    // Do not compress pages and turn the resulting offsets into fake ranks.
+    for(const item of result.items){const key=item.profile_key+':'+item.boosted;if(seen.has(key))throw Error('Search pagination repeated');seen.add(key)}
+    rows.push(...result.items);checked=rows.length
+    if(!result.hasMore||checked>=100){complete=true;break}
+    if(!result.items.length||result.nextOffset!==offset+result.items.length)throw Error('Search pagination incomplete')
+    offset=result.nextOffset
+   }else{
+    const raw=await callTool(user,'find_jobs','search',{title:keyword.data.query,sort:'recency',limit:10,...(cursor?{cursor}:{})},{priority:'background',signal})
+    const result=parseDemandPage(raw)
+    for(const job of result.jobs){if(seen.has(job.id))throw Error('Job pagination repeated');seen.add(job.id)}
+    jobs.push(...result.jobs);checked=jobs.length
+    // Scan to exhaustion rather than assume created-date ordering also orders
+    // published dates. The bounded sample remains explicitly partial.
+    if(!result.hasMore){complete=true;break}
+    if(!result.jobs.length||!result.cursor||cursors.has(result.cursor))throw Error('Job pagination incomplete')
+    cursor=result.cursor;cursors.add(cursor)
+   }
+  }
+  if(!complete)message=kind==='demand'?'Sample only: checked up to 40 newest matching jobs. Older jobs in this period may be missing.':'Search coverage is incomplete.'
+ }catch{
+  message='Upwork did not return a complete, verifiable search. Previous complete results are preserved. You can retry later.'
+ }
+ const status=complete?'complete':checked?'partial':'failed'
+ const results=kind==='ranking'?rankProfiles(options.data!.profiles,rows,complete).map(r=>({...r,run_id:runId})):[]
+ const {error}=await admin.rpc('finish_bidding_ranking',{p_run:runId,p_status:status,p_checked:checked,p_organic:rows.filter(r=>!r.boosted).length,p_error:message,p_jobs:kind==='demand'&&run.data?countDemand(jobs,run.data.window_start!,run.data.window_end!):null,p_results:results})
+ revalidatePath('/bidding/rankings')
+ if(error)return{error:'The check could not be saved. Refresh to check its status before retrying.'}
+ return status==='failed'?{error:message!}:{ok:true,note:complete?'Check saved.':message!}
+}

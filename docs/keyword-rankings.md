@@ -1,0 +1,23 @@
+# Profile visibility
+
+Owner-only management dashboard: `/bidding/rankings`, linked from Bidding.
+
+- Nine initial SEO keywords; additional keywords can be added.
+- One fixed connected search account per comparison. Worldwide freelancer search, no extra filters, first 100 result slots, 25 per page. Organic positions exclude paid slots. Paid positions retain their original result slot. Compare only complete observations for the same keyword/account. Failed or partial attempts never replace a previous complete observation.
+- Job demand is a separate metric: title matching, newest first, at most 40 results; count unique job IDs by published timestamp in the preceding seven complete IST days. Partial counts are lower bounds. Keyword rows overlap and must not be added. No client search-volume claim.
+- Changes and repeated declines are review signals, not causes or guarantees of business outcomes. Not-found is bounded to checked results, never rank 101 or a reason to stop bidding.
+- Staff-recorded feedback below 4.5 is shown for management review. Complete automatic public-feedback monitoring is unavailable: the sampled Upwork profile history only exposes limited contracts. Absence is not positive feedback evidence.
+
+## Safety and operations
+
+`0071_keyword_rankings.sql` adds three independent tables. Active owners reserve a run atomically with a global lock, one in-flight check, 30-second cooldown, 15/hour and 60/day budgets. Each run makes at most four searches, paced five seconds apart. Search calls do not retry automatically, and the check has a 45-second upstream deadline. Existing client/messaging permissions are unchanged. Browser callers cannot write observations; the server-only finish function saves results and run status in one transaction.
+
+Only own-profile derived positions and aggregate job counts are retained, not competitor profiles, job descriptions or tokens. Existing Upwork gates still apply. Current published MCP search limits: 15/minute, 150/hour, 750/day, per user (https://support.upwork.com/hc/en-us/articles/56577997707923-Rate-limits-for-Upwork-MCP).
+
+Checks are on demand. Daily monitoring must use the same controls and account, skip already checked keywords, and report incomplete coverage. No Upwork profile edits or proposals are submitted by this feature.
+
+## Validation
+
+- `src/lib/keyword-rankings.test.ts`: organic/paid distinction, bounded absence, missing identity, strict published-date windows and deduplication.
+- `supabase/tests/keyword_rankings_test.sql`: owner-only reads/checks, overlap/cooldown, server-only writes, inactive and anonymous exclusion.
+- Full isolated migration suite applies migrations twice.

@@ -103,7 +103,7 @@ test('proposal and milestone tools are not in the policy at all', () => {
   // called — the request is refused before it is built — which is stricter
   // than listing it as a blocked write, and there is nothing here that should
   // ever know those tools exist.
-  for (const name of ['manage_proposals', 'confirm_draft', 'submit_milestones', 'find_jobs']) {
+  for (const name of ['manage_proposals', 'confirm_draft', 'submit_milestones']) {
     assert.equal(isKnownTool(name), false, `${name} should not be a known tool`)
   }
 })
@@ -111,6 +111,8 @@ test('proposal and milestone tools are not in the policy at all', () => {
 test('read tools used by the Phase 2 transport are allowlisted and non-writing', () => {
   for (const name of [
     'list_accounts',
+    'find_freelancers',
+    'find_jobs',
     'get_messages',
     'list_contracts',
     'list_milestones',

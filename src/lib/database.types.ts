@@ -464,6 +464,9 @@ type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
 export type Database = {
   public: {
     Tables: {
+      bidding_ranking_keywords: Table<import('./keyword-rankings').RankingKeyword>
+      bidding_ranking_runs: Table<import('./keyword-rankings').RankingRun & {started_by:string}>
+      bidding_ranking_results: Table<import('./keyword-rankings').RankingResult>
       bidding_profile_assignments: Table<import('./bidding-tracker').BiddingProfileAssignment>
       bidding_records: Table<import('./bidding-tracker').BiddingRecord>
       bidding_members: Table<import('./bidding').BiddingMember>
@@ -628,6 +631,8 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      start_bidding_ranking: {Args:{p_keyword:string;p_reference:string;p_kind:string};Returns:string}
+      finish_bidding_ranking: {Args:{p_run:string;p_status:string;p_checked:number;p_organic:number;p_error:string|null;p_jobs:number|null;p_results:import('./keyword-rankings').RankingResult[]};Returns:undefined}
       has_bidding_chat_access: { Args: Record<string, never>; Returns: boolean }
       can_connect_bidding_profile: {Args:Record<string,never>;Returns:boolean}
       store_bidding_profile: {Args:{p_actor:string;p_data:Record<string,unknown>};Returns:string}

@@ -59,7 +59,7 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
       <button className={buttonClass('primary')} disabled={pending} onClick={()=>{setDraft(blank());setMessage('')}}>+ Add bidding record</button>
       {owner && <button className={buttonClass()} disabled={pending} onClick={()=>{setAssigning(!assigning);setProfile('');setBidder('');setHandlers([]);setMessage('')}}>{assigning?'Close assignment form':'Assign a profile'}</button>}
       <Link className={buttonClass()} href="/bidding">Manage bidding team</Link>
-      <Link className={buttonClass()} href="/bidding/reports">Activity reports</Link>
+      <Link className={buttonClass()} href="/bidding/reports">Activity reports</Link>{owner && <Link className={buttonClass()} href="/bidding/rankings">Profile visibility</Link>}
     </div>
     {message && <p role="status" className="rounded-lg border bg-surface p-4 text-sm">{message}</p>}
     {options.profiles.length>0 && <section aria-labelledby="awaiting-profiles-title" className="overflow-hidden rounded-2xl border border-line bg-surface">

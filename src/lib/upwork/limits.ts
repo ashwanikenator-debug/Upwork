@@ -133,6 +133,8 @@ export const SELF_IMPOSED = {
 export const TOOL_POLICY = {
   // --- reads -------------------------------------------------------------
   list_accounts: { write: false },
+  find_freelancers: { write: false },
+  find_jobs: { write: false },
   get_profile: { write: false },
   get_agency: { write: false },
   get_messages: { write: false },

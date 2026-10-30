@@ -124,6 +124,7 @@ async function post(
   user: ConnectedUser,
   body: Record<string, unknown>,
   sessionId: string | null,
+  signal?: AbortSignal,
 ): Promise<{ parsed: JsonRpcResponse | null; sessionId: string | null }> {
   const response = await fetch(MCP_ENDPOINT, {
     method: 'POST',
@@ -136,7 +137,7 @@ async function post(
     },
     body: JSON.stringify(body),
     cache: 'no-store',
-    signal: AbortSignal.timeout(MCP_REQUEST_TIMEOUT_MS),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(MCP_REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(MCP_REQUEST_TIMEOUT_MS),
   })
 
   const returnedSession = response.headers.get('mcp-session-id') ?? sessionId
@@ -168,7 +169,7 @@ async function post(
 }
 
 /** Performs the initialize handshake and caches the resulting session. */
-async function openSession(user: ConnectedUser): Promise<string | null> {
+async function openSession(user: ConnectedUser, signal?: AbortSignal): Promise<string | null> {
   const { parsed, sessionId } = await post(
     user,
     {
@@ -182,6 +183,7 @@ async function openSession(user: ConnectedUser): Promise<string | null> {
       },
     },
     null,
+    signal,
   )
 
   if (parsed?.error) {
@@ -197,16 +199,17 @@ async function openSession(user: ConnectedUser): Promise<string | null> {
     user,
     { jsonrpc: '2.0', method: 'notifications/initialized' },
     sessionId,
+    signal,
   ).catch(() => undefined)
 
   sessions.set(user.userId, { id: sessionId, at: Date.now() })
   return sessionId
 }
 
-async function currentSession(user: ConnectedUser): Promise<string | null> {
+async function currentSession(user: ConnectedUser, signal?: AbortSignal): Promise<string | null> {
   const cached = sessions.get(user.userId)
   if (cached && Date.now() - cached.at < SESSION_TTL_MS) return cached.id
-  return openSession(user)
+  return openSession(user, signal)
 }
 
 async function rpc(
@@ -215,19 +218,26 @@ async function rpc(
   params: Record<string, unknown>,
   endpointLabel: string,
   priority: 'interactive' | 'background',
+  signal?: AbortSignal,
 ): Promise<unknown> {
   let lastError: unknown
   let reinitialised = false
+  // Search pages have a separate, strict category budget. A failed page is
+  // shown as partial rather than spending additional search calls on retries.
+  const maxRetries = ['find_freelancers.search','find_jobs.search'].includes(endpointLabel) ? 0 : SELF_IMPOSED.maxRetries
 
-  for (let attempt = 0; attempt <= SELF_IMPOSED.maxRetries; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    signal?.throwIfAborted()
     try {
       return await withRateLimit(endpointLabel, priority, async () => {
-        const sessionId = await currentSession(user)
+        signal?.throwIfAborted()
+        const sessionId = await currentSession(user, signal)
 
         const { parsed } = await post(
           user,
           { jsonrpc: '2.0', id: ++requestId, method, params },
           sessionId,
+          signal,
         )
 
         if (parsed?.error) {
@@ -241,6 +251,7 @@ async function rpc(
         return parsed?.result
       })
     } catch (err) {
+      signal?.throwIfAborted()
       lastError = err
 
       // A local policy refusal is final — retrying cannot change the answer,
@@ -262,7 +273,7 @@ async function rpc(
       }
 
       const retryable = err instanceof UpworkApiError && err.retryable
-      if (!retryable || attempt === SELF_IMPOSED.maxRetries) break
+      if (!retryable || attempt === maxRetries) break
 
       // Exponential backoff with jitter: 1s, 2s, 4s ± up to 500ms.
       const delay = 1000 * 2 ** attempt + Math.floor(Math.random() * 500)
@@ -292,7 +303,7 @@ export async function callToolRaw<T = unknown>(
   user: ConnectedUser,
   tool: string,
   args: Record<string, unknown>,
-  opts: { priority?: 'interactive' | 'background' } = {},
+  opts: { priority?: 'interactive' | 'background'; signal?: AbortSignal } = {},
 ): Promise<T> {
   return callToolInner<T>(user, tool, tool, { org_uid: user.orgUid, ...args }, opts)
 }
@@ -302,7 +313,7 @@ export async function callTool<T = unknown>(
   tool: string,
   action: string,
   params: Record<string, unknown> = {},
-  opts: { priority?: 'interactive' | 'background' } = {},
+  opts: { priority?: 'interactive' | 'background'; signal?: AbortSignal } = {},
 ): Promise<T> {
   return callToolInner<T>(user, tool, action, { action, org_uid: user.orgUid, params }, opts)
 }
@@ -333,7 +344,7 @@ async function callToolInner<T = unknown>(
   tool: string,
   action: string,
   args: Record<string, unknown>,
-  opts: { priority?: 'interactive' | 'background' } = {},
+  opts: { priority?: 'interactive' | 'background'; signal?: AbortSignal } = {},
 ): Promise<T> {
   // --- gate 1: allowlist --------------------------------------------------
   if (!isKnownTool(tool)) {
@@ -373,6 +384,7 @@ async function callToolInner<T = unknown>(
       },
       label,
       priority,
+      opts.signal,
     )) as ToolResult
 
     if (profileId) await recordProfileOutcome(profileId, true)
