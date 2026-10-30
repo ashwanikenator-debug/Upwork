@@ -631,6 +631,7 @@ export type Database = {
       has_bidding_chat_access: { Args: Record<string, never>; Returns: boolean }
       can_connect_bidding_profile: {Args:Record<string,never>;Returns:boolean}
       store_bidding_profile: {Args:{p_actor:string;p_data:Record<string,unknown>};Returns:string}
+      set_bidding_profile_username: {Args: {p_profile:string;p_username:string}; Returns: undefined}
       bidding_tracker_options: {Args: Record<string, never>; Returns: import('./bidding-tracker').TrackerOptions}
       assign_bidding_profile: {Args: {p_profile:string;p_bidder:string;p_handlers:string[]}; Returns: string}
       save_bidding_record: {Args: {p_id:string;p_data:Record<string,unknown>;p_expected_updated_at:string|null}; Returns:string}

@@ -96,4 +96,20 @@ set request.jwt.claim.sub='9a000000-0000-0000-0000-000000000002';
 select pg_temp.check('other manager cannot read manager-owned bid',(select count(*) from public.bidding_records where id='9b000000-0000-0000-0000-000000000009'),0::bigint);
 set request.jwt.claim.sub='9a000000-0000-0000-0000-000000000004';
 select pg_temp.check('bidder cannot read manager-owned bid',(select count(*) from public.bidding_records where id='9b000000-0000-0000-0000-000000000009'),0::bigint);
+set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+select public.set_bidding_profile_username('aaaaaaaa-0000-0000-0000-000000000002','  manual_handle  ');
+select pg_temp.check('manual identity saved and trimmed',(select value->>'username' from jsonb_array_elements(public.bidding_tracker_options()->'profiles') where value->>'id'='aaaaaaaa-0000-0000-0000-000000000002'),'manual_handle');
+set request.jwt.claim.sub='9a000000-0000-0000-0000-000000000001';
+select pg_temp.check('assigned manager sees manual identity',(select value->>'username' from jsonb_array_elements(public.bidding_tracker_options()->'profiles') where value->>'id'='aaaaaaaa-0000-0000-0000-000000000002'),'manual_handle');
+do $$ begin
+ perform public.set_bidding_profile_username('aaaaaaaa-0000-0000-0000-000000000002','unauthorized');
+ raise exception 'FAIL manager edited owner metadata';
+exception when insufficient_privilege then raise notice 'PASS manager cannot edit manual identity'; end $$;
+set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+do $$ begin
+ perform public.set_bidding_profile_username('aaaaaaaa-0000-0000-0000-000000000002',repeat('x',101));
+ raise exception 'FAIL oversized identity accepted';
+exception when invalid_parameter_value then raise notice 'PASS oversized identity rejected'; end $$;
+select public.set_bidding_profile_username('aaaaaaaa-0000-0000-0000-000000000002','');
+select pg_temp.check('manual identity can be cleared',(select value->>'username' is null from jsonb_array_elements(public.bidding_tracker_options()->'profiles') where value->>'id'='aaaaaaaa-0000-0000-0000-000000000002'),true);
 rollback;

@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState,useTransition} from 'react'
 import {useRouter} from 'next/navigation'
 import Link from 'next/link'
-import {assignBiddingProfile,saveBiddingRecord} from '@/app/bidding/tracker/actions'
+import {assignBiddingProfile,saveBiddingRecord,saveBiddingProfileUsername} from '@/app/bidding/tracker/actions'
 import {BID_SOURCES,BID_STAGES,eligibleRecordHandlers,type BidSource,type BidStage,type BiddingProfileAssignment,type BiddingRecord,type TrackerOptions} from '@/lib/bidding-tracker'
 import {buttonClass,inputClass} from './ui'
 
@@ -19,6 +19,7 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
   const [handlers,setHandlers]=useState<string[]>([])
   const [draft,setDraft]=useState<Draft|null>(null)
   const [message,setMessage]=useState('')
+  const [identityEdit,setIdentityEdit]=useState<{id:string;value:string}|null>(null)
   const [profileSearch,setProfileSearch]=useState('')
   const [pending,startTransition]=useTransition()
   const recordForm=useRef<HTMLFormElement>(null)
@@ -26,10 +27,10 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
   useEffect(()=>{if(draft?.id)recordForm.current?.scrollIntoView({block:'start',behavior:'smooth'})},[draft?.id])
   useEffect(()=>{if(assigning)assignmentForm.current?.scrollIntoView({block:'center',behavior:'smooth'})},[assigning,profile])
   const current=assignments.filter(a=>!a.ends_at)
-  const matchingProfiles=options.profiles.filter(p=>`${p.label} ${p.profileUrl??''}`.toLocaleLowerCase().includes(profileSearch.trim().toLocaleLowerCase()))
+  const matchingProfiles=options.profiles.filter(p=>`${p.label} ${p.username??''} ${p.profileUrl??''}`.toLocaleLowerCase().includes(profileSearch.trim().toLocaleLowerCase()))
   const name=(id:string)=>options.people.find(p=>p.id===id)?.name ?? 'Bidding member'
   const profileName=(id:string)=>options.profiles.find(p=>p.id===id)?.label ?? 'Profile'
-  const profileOption=(p:TrackerOptions['profiles'][number])=>`${p.label}${p.profileUrl?` · ${p.profileUrl.split('/').filter(Boolean).at(-1)}`:''}`
+  const profileOption=(p:TrackerOptions['profiles'][number])=>`${p.label}${p.username?` · ${p.username}`:''}`
   const editingRecord=records.find(r=>r.id===draft?.id)
   const selectedAssignment=editingRecord ? assignments.find(a=>a.id===editingRecord.assignment_id) : current.find(a=>a.profile_id===draft?.profileId)
   const recordHandlers=eligibleRecordHandlers(selectedAssignment,options.people,draft?.source ?? 'bid')
@@ -74,7 +75,19 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
             <div className="min-w-0"><h3 className="break-words text-sm font-semibold leading-5">{p.label}</h3><p className={`mt-1 flex items-center gap-1.5 text-xs ${p.connected?'text-ok':'text-stop'}`}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />{p.connected?'Connected to Upwork':'Connection removed'}</p></div>
           </div>
           <div className="mt-3 min-w-0 text-xs">
-            {p.profileUrl ? <><p className="text-soft">Profile ID</p><a href={p.profileUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1.5 break-all font-medium text-accent underline-offset-2 hover:underline">{p.profileUrl.split('/').filter(Boolean).at(-1)}<span aria-hidden="true">↗</span><span className="sr-only"> — Open {p.label} on Upwork</span></a></> : <p className="text-soft">Profile ID will appear after the next profile sync.</p>}
+            <p className="text-soft">Username / Profile ID</p>
+            {owner && identityEdit?.id===p.id ? <form className="mt-2 space-y-2" onSubmit={e=>{
+              e.preventDefault();setMessage('');const edit=identityEdit;startTransition(async()=>{
+                try{const result=await saveBiddingProfileUsername({profileId:edit.id,username:edit.value});setMessage(result.error??'Username / Profile ID saved.');if(result.ok){setIdentityEdit(null);router.refresh()}}
+                catch{setMessage('Could not confirm the save. Your entry is still here; please retry.')}
+              })
+            }}>
+              <label><span className="sr-only">Username / Profile ID for {p.label}</span><input autoFocus maxLength={100} disabled={pending} className={inputClass('!rounded-lg')} placeholder="Enter username or profile ID" value={identityEdit.value} onChange={e=>setIdentityEdit({...identityEdit,value:e.target.value})}/></label>
+              <p className="text-soft">Optional. Leave blank to clear.</p>
+              <div className="flex gap-2"><button disabled={pending} className={buttonClass('primary','sm')}>{pending?'Saving…':'Save'}</button><button type="button" disabled={pending} className={buttonClass('quiet','sm')} onClick={()=>setIdentityEdit(null)}>Cancel</button></div>
+            </form> : <div className="mt-1 flex flex-wrap items-center gap-2"><span className="break-all font-medium">{p.username||'Not added yet'}</span>{owner && <button type="button" disabled={pending} className="font-medium text-accent underline" aria-label={`${p.username?'Edit':'Add'} username for ${p.label}`} onClick={()=>{setIdentityEdit({id:p.id,value:p.username??''});setMessage('')}}>{p.username?'Edit':'Add username / ID'}</button>}</div>}
+            {p.profileUrl && <a href={p.profileUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-accent underline-offset-2 hover:underline">Open Upwork profile <span aria-hidden="true">↗</span><span className="sr-only"> — {p.label}</span></a>}
+
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
             <div className="min-w-0 text-xs"><p className="text-soft">Primary bidder</p><p className={`mt-1 break-words font-medium ${assigned?'text-ink':'text-soft'}`}>{assigned?name(assigned.bidder_id):'Not assigned yet'}</p></div>

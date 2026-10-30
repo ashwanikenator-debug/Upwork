@@ -30,3 +30,14 @@ export async function saveBiddingRecord(input:unknown) {
   revalidatePath('/bidding/tracker')
   return {ok:true,id:data}
 }
+
+export async function saveBiddingProfileUsername(input:unknown) {
+  await requireCapability('roles:manage')
+  const parsed=z.object({profileId:z.uuid(),username:z.string().trim().max(100).refine(v=>!/[\u0000-\u001f\u007f]/.test(v))}).safeParse(input)
+  if(!parsed.success)return {error:'Enter a username or profile ID of up to 100 characters.'}
+  const db=await createClient()
+  const {error}=await db.rpc('set_bidding_profile_username',{p_profile:parsed.data.profileId,p_username:parsed.data.username})
+  if(error)return {error:'Could not save the username / profile ID. Please try again.'}
+  revalidatePath('/bidding/tracker')
+  return {ok:true}
+}
