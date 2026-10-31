@@ -45,6 +45,15 @@ select pg_temp.check('invitation response has explicit date basis',(public.biddi
 select pg_temp.check('provisional sources visible',(public.bidding_upwork_report('2026-10-01','2026-10-30')->'totals'->>'provisional')::int,1);
 select pg_temp.check('pagination offset works',jsonb_array_length(public.bidding_upwork_report('2026-10-01','2026-10-30',null,2)->'items'),1);
 select pg_temp.check('missing import coverage is not fabricated',jsonb_array_length(public.bidding_upwork_report('2026-09-01','2026-09-30')->'coverage'),0);
+select pg_temp.check('next day retains activity coverage',jsonb_array_length(public.bidding_upwork_report('2026-10-01','2026-10-31')->'coverage'),1);
+select pg_temp.check('extended activity range remains incomplete',(public.bidding_upwork_report('2026-10-01','2026-10-31')->'coverage'->0->>'proposals_complete'),'false');
+select pg_temp.check('extended range retains saved Connects',(public.bidding_connects_report('2026-10-01','2026-10-31')->'profiles'->0->>'spent_min')::int,20);
+select pg_temp.check('extended Connects range is partial',(public.bidding_connects_report('2026-10-01','2026-10-31')->'profiles'->0->>'complete'),'false');
+select pg_temp.check('partial overlap excludes out of range spend',jsonb_array_length(public.bidding_connects_report('2026-10-15','2026-11-02')->'profiles'),0);
+select pg_temp.check('contained full zero Connects remains valid',(public.bidding_connects_report('2026-10-15','2026-10-20')->'profiles'->0->>'spent_min')::int,0);
+select pg_temp.check('extended contract range retains coverage',jsonb_array_length(public.bidding_conversion_report('2026-10-01','2026-10-31')->'coverage'),1);
+select pg_temp.check('extended contract coverage remains partial',(public.bidding_conversion_report('2026-10-01','2026-10-31')->'coverage'->0->>'complete'),'false');
+select pg_temp.check('extended range does not duplicate contracts',jsonb_array_length(public.bidding_conversion_report('2026-10-01','2026-10-31')->'contracts'),2);
 set request.jwt.claim.sub='9e000000-0000-0000-0000-000000000001';
 select pg_temp.check('primary manager reads scoped import',(select count(*) from public.bidding_upwork_items),5::bigint);
 select pg_temp.check('primary manager reads Connects for assigned profile',jsonb_array_length(public.bidding_connects_report('2026-10-01','2026-10-30')->'profiles'),1);
@@ -59,6 +68,7 @@ select pg_temp.check('enquiry handler does not inherit all profile history',(sel
 set request.jwt.claim.sub='9e000000-0000-0000-0000-000000000002';
 select pg_temp.check('other manager cannot see totals',(public.bidding_upwork_report('2026-10-01','2026-10-30')->>'itemCount')::int,0);
 select pg_temp.check('other manager cannot see Connects totals',jsonb_array_length(public.bidding_connects_report('2026-10-01','2026-10-30')->'profiles'),0);
+select pg_temp.check('other manager cannot see overlapping coverage',jsonb_array_length(public.bidding_upwork_report('2026-10-01','2026-10-31')->'coverage'),0);
 select pg_temp.check('other manager cannot see contracts',jsonb_array_length(public.bidding_conversion_report('2026-10-01','2026-10-30')->'contracts'),0);
 reset role;
 set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';

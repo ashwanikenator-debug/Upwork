@@ -11,11 +11,11 @@ export default async function BiddingReportsPage({searchParams}:{searchParams:Pr
   const params=await searchParams
   const today=indiaDate()
   const parsed=reportFiltersSchema.safeParse({from:today.slice(0,7)+'-01',to:today,...params})
-  if(!parsed.success)return <AppShell user={user} area="bidding"><PageHead title="Bidding activity"/><Notice tone="stop">Choose valid dates, profiles and people, with a range of up to 366 days. <Link href="/bidding/reports/team" className="underline">Reset filters</Link>.</Notice></AppShell>
+  if(!parsed.success)return <AppShell user={user} area="bidding"><PageHead title="Bidding report"/><Notice tone="stop">Choose valid dates, profiles and people, with a range of up to 366 days. <Link href="/bidding/reports/team" className="underline">Reset filters</Link>.</Notice></AppShell>
   const f=parsed.data
   const db=await createClient()
   const [options,result]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.rpc('bidding_activity_report',{p_from:f.from,p_to:f.to,p_group:f.group,p_profile:f.profile,p_manager:f.manager,p_person:f.person})])
-  if(options.error || result.error || !options.data || !result.data)return <AppShell user={user} area="bidding"><PageHead title="Bidding activity"/><Notice tone="stop">The activity report could not load. No totals are shown until the request succeeds. <Link href="/bidding/reports/team" className="underline">Try again</Link>.</Notice></AppShell>
+  if(options.error || result.error || !options.data || !result.data)return <AppShell user={user} area="bidding"><PageHead title="Bidding report"/><Notice tone="stop">The activity report could not load. No totals are shown until the request succeeds. <Link href="/bidding/reports/team" className="underline">Try again</Link>.</Notice></AppShell>
   const report=result.data,people=options.data.people,profiles=options.data.profiles
   const label=(id:string|null)=>{
     if(!id)return 'No manager recorded'
@@ -25,7 +25,7 @@ export default async function BiddingReportsPage({searchParams}:{searchParams:Pr
   }
   const filters=new URLSearchParams({from:f.from,to:f.to,group:f.group,...(f.profile?{profile:f.profile}:{}),...(f.manager?{manager:f.manager}:{}),...(f.person?{person:f.person}:{})})
   return <AppShell user={user} area="bidding" wide>
-    <PageHead title="Bidding activity" meta="Bids, invitations and direct messages recorded in Upwork CRM"/>
+    <PageHead title="Bidding report" meta="Bids, invitations and direct messages recorded in Upwork CRM"/>
     <div className="mb-5 flex flex-wrap gap-3"><Link href="/bidding/tracker" className={buttonClass('primary')}>Profiles &amp; records</Link><Link href={`/bidding/reports/team?${filters}`} className={buttonClass()}>Refresh report</Link></div>
     <form action="/bidding/reports/team" className="mb-6 grid gap-4 rounded-xl border border-line bg-surface p-5 sm:grid-cols-2 lg:grid-cols-4">
       <label className="text-sm">From<input name="from" type="date" required defaultValue={f.from} className={inputClass('mt-1')}/></label>
