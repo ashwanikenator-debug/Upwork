@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import {BiddingPersonPerformance} from '@/components/bidding-person-performance'
+import {personPerformance} from '@/lib/bidding-person-performance'
 import {BiddingProjectBreakdown} from '@/components/bidding-project-breakdown'
 import {AppShell} from '@/components/app-shell'
 import {PageHead,Notice,buttonClass,inputClass} from '@/components/ui'
@@ -18,7 +20,7 @@ export default async function BiddingReportsPage({searchParams}:{searchParams:Pr
   if(!parsed.success)return <AppShell user={user} area="bidding"><PageHead title="Person report"/><Notice tone="stop">Choose valid dates, profiles and people, with a range of up to 366 days. <Link href="/bidding/reports/team" className="underline">Reset filters</Link>.</Notice></AppShell>
   const f=parsed.data
   const db=await createClient()
-  const [options,result,assignments,conversions]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.rpc('bidding_activity_report',{p_from:f.from,p_to:f.to,p_group:f.group,p_profile:f.profile,p_manager:f.manager,p_person:f.person}),pagedRead((from,to)=>db.from('bidding_profile_assignments').select('*').is('ends_at',null).order('id').range(from,to)),db.rpc('bidding_conversion_report',{p_from:f.from,p_to:f.to,p_profile:f.profile})])
+  const [options,result,assignments,conversions,activity,connects]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.rpc('bidding_activity_report',{p_from:f.from,p_to:f.to,p_group:f.group,p_profile:f.profile,p_manager:f.manager,p_person:f.person}),pagedRead((from,to)=>db.from('bidding_profile_assignments').select('*').is('ends_at',null).order('id').range(from,to)),db.rpc('bidding_conversion_report',{p_from:f.from,p_to:f.to,p_profile:f.profile}),db.rpc('bidding_upwork_report',{p_from:f.from,p_to:f.to,p_profile:f.profile,p_offset:0}),db.rpc('bidding_connects_report',{p_from:f.from,p_to:f.to,p_profile:f.profile})])
   if(options.error || result.error || !options.data || !result.data)return <AppShell user={user} area="bidding"><PageHead title="Person report"/><Notice tone="stop">The activity report could not load. No totals are shown until the request succeeds. <Link href="/bidding/reports/team" className="underline">Try again</Link>.</Notice></AppShell>
   const report=result.data,people=options.data.people,profiles=options.data.profiles
   const personName=(id:string)=>people.find(p=>p.id===id)?.name??'Previous team member'
@@ -49,6 +51,7 @@ export default async function BiddingReportsPage({searchParams}:{searchParams:Pr
       <label className="text-sm">Primary bidder or handler<select name="person" defaultValue={f.person??''} className={inputClass('mt-1')}><option value="">All visible people</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}{!p.active?' (inactive)':''}</option>)}</select></label>
       </div></details>
     </form>
+    <BiddingPersonPerformance rows={personPerformance(roster,profiles.filter(p=>!f.profile||p.id===f.profile),assignments.data??[],activity.error?null:activity.data,connects.error?null:connects.data,conversions.error?null:conversions.data,f.from,f.to)} from={f.from} to={f.to} errors={[...(assignments.error?['assignments']:[]),...(activity.error?['activity']:[]),...(connects.error?['Connects']:[]),...(conversions.error?['projects']:[])]}/>
     <BiddingProjectBreakdown profiles={projectProfiles} report={conversions.data??null} from={f.from} to={f.to} error={Boolean(conversions.error)||Boolean((f.person||f.manager)&&assignments.error)} assignedView/>
     <section className="mb-5 rounded-xl border border-line bg-surface p-5"><h2 className="font-semibold">Current profile assignments</h2><p className="mt-1 text-xs text-soft">Assignments now; these do not establish who performed historical Upwork activity. Click a person to filter their recorded involvement.</p>{assignments.error?<Notice tone="stop">Assignments could not load. Refresh to retry.</Notice>:<div className="mt-3 grid gap-3 md:grid-cols-2">{roster.map(person=><div key={person.id} className="rounded-lg border border-line p-3"><Link className="text-sm font-semibold underline" href={'/bidding/reports/team?'+new URLSearchParams({from:f.from,to:f.to,group:'handler',person:person.id})}>{person.name}</Link><span className="ml-2 text-xs text-soft">{person.role}{!person.active?' · inactive':''}</span><div className="mt-2 space-y-1 text-xs text-soft">{assigned(person.id).length?assigned(person.id).map(a=><p key={a.id}><Link className="underline" href={`/bidding/rankings/${a.profile_id}`}>{profileName(a.profile_id)}</Link> · {a.bidder_id===person.id?'Primary bidder':'Enquiry handler'}</p>):<p>No current profile assignment</p>}</div></div>)}</div>}</section>
     <div className="mb-6 grid gap-4 sm:grid-cols-3">{[
