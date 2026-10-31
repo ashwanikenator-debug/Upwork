@@ -55,3 +55,15 @@ export async function saveBiddingMember(input: { userId: string; role: string; p
   revalidatePath('/bidding')
   return {ok:true}
 }
+
+export async function setBiddingMemberActive(input:{userId:string;active:boolean;expectedActive:boolean}){
+  await requireCapability('roles:manage')
+  const parsed=z.object({userId:z.uuid(),active:z.boolean(),expectedActive:z.boolean()}).safeParse(input)
+  if(!parsed.success)return {error:'Choose a bidding member and valid status.'}
+  const db=await createClient()
+  const {error}=await db.rpc('set_bidding_member_active',{p_user_id:parsed.data.userId,p_active:parsed.data.active,p_expected_active:parsed.data.expectedActive})
+  if(error)return {error:error.message||'Could not update account status. Refresh before trying again.'}
+  revalidatePath('/bidding','layout')
+  revalidatePath('/team')
+  return {ok:true}
+}
