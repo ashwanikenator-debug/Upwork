@@ -16,7 +16,25 @@ do $$ begin
  perform public.start_bidding_ranking((select id from public.bidding_ranking_keywords where query='Technical SEO'),'aaaaaaaa-0000-0000-0000-000000000001','demand');
  raise exception 'FAIL search cooldown missing';
 exception when object_not_in_prerequisite_state then raise notice 'PASS search cooldown'; end $$;
+select public.manage_bidding_keyword('add',null,'  Shopify   SEO  ') as added_keyword \gset
+select pg_temp.check('keyword whitespace normalized',(select query from public.bidding_ranking_keywords where id=:'added_keyword'),'Shopify SEO'::text);
+select public.manage_bidding_keyword('edit',:'added_keyword','Ecommerce SEO') as edited_keyword \gset
+select pg_temp.check('edit keeps original query',(select query from public.bidding_ranking_keywords where id=:'added_keyword'),'Shopify SEO'::text);
+select pg_temp.check('edit deactivates old query',(select active from public.bidding_ranking_keywords where id=:'added_keyword'),false);
+select public.manage_bidding_keyword('delete',:'edited_keyword',null);
+select public.manage_bidding_keyword('add',null,'ecommerce seo') as restored_keyword \gset
+select pg_temp.check('readd restores same identity',:'edited_keyword'::uuid,:'restored_keyword'::uuid);
+do $$ begin
+ perform public.manage_bidding_keyword('add',null,'ECOMMERCE SEO');
+ raise exception 'FAIL duplicate accepted';
+exception when unique_violation then raise notice 'PASS duplicate refused'; end $$;
+select public.manage_bidding_keyword('edit',(select id from public.bidding_ranking_keywords where query='SEO Expert'),'SEO Consultant');
+select pg_temp.check('historical run retains original keyword',(select k.query from public.bidding_ranking_runs r join public.bidding_ranking_keywords k on k.id=r.keyword_id where r.id=:'ranking_run'),'SEO Expert'::text);
 set request.jwt.claim.sub='33333333-3333-3333-3333-333333333333';
+do $$ begin
+ perform public.manage_bidding_keyword('add',null,'Unauthorized');
+ raise exception 'FAIL manager changed keywords';
+exception when insufficient_privilege then raise notice 'PASS owner-only keyword management'; end $$;
 select pg_temp.check('non-owner cannot read management runs',(select count(*) from public.bidding_ranking_runs),0::bigint);
 select pg_temp.check('non-owner cannot read management results',(select count(*) from public.bidding_ranking_results),0::bigint);
 do $$ begin

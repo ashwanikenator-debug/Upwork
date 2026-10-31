@@ -8,15 +8,17 @@ import {loadProfile} from '@/lib/upwork/profiles'
 import {callTool} from '@/lib/upwork/mcp-client'
 import {parseRankingPage,rankProfiles,parseDemandPage,countDemand,type SearchResult,type DemandJob} from '@/lib/keyword-rankings'
 
-export async function addRankingKeyword(query:string){
+export async function manageRankingKeyword(input:{action:'add'|'edit'|'delete';id?:string;query?:string}){
  const user=await requireUser({allowBidding:true})
  if(user.role!=='owner')return{error:'Only portal owners can manage this dashboard.'}
- const parsed=z.string().trim().min(2).max(80).safeParse(query.replace(/\s+/g,' '))
- if(!parsed.success)return{error:'Enter a keyword between 2 and 80 characters.'}
+ const parsed=z.object({action:z.enum(['add','edit','delete']),id:z.uuid().optional(),query:z.string().max(200).optional()}).safeParse(input)
+ if(!parsed.success)return{error:'Check the keyword and try again.'}
+ const {action,id,query}=parsed.data
+ if(action!=='add'&&!id)return{error:'Choose a keyword to change.'}
  const db=await createClient()
- const {error}=await db.from('bidding_ranking_keywords').insert({query:parsed.data})
- if(error)return{error:error.code==='23505'?'This keyword is already tracked.':'Could not add this keyword. Try again.'}
- revalidatePath('/bidding/rankings');return{ok:true}
+ const {data,error}=await db.rpc('manage_bidding_keyword',{p_action:action,p_keyword:id??null,p_query:query??null})
+ if(error)return{error:error.code==='23505'?'This keyword is already tracked.':error.code==='22023'?error.message:'Could not save keyword changes. Refresh and try again.'}
+ revalidatePath('/bidding/rankings');return{ok:true,id:data}
 }
 
 export async function checkKeyword(input:{keywordId:string;referenceId:string;kind:'ranking'|'demand'}){

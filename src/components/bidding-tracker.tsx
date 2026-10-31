@@ -74,7 +74,7 @@ export function BiddingTracker({options,assignments,records,owner,page,more}:Pro
         {matchingProfiles.map(p=>{const assigned=current.find(a=>a.profile_id===p.id);return <li key={p.id} className="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong">
           <div className="flex items-center gap-3">
             <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-tint text-sm font-semibold text-accent">{p.label.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase()}</span>
-            <div className="min-w-0"><h3 className="break-words text-sm font-semibold leading-5">{p.label}</h3><p className={`mt-1 flex items-center gap-1.5 text-xs ${p.connected?'text-ok':'text-stop'}`}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />{p.connected?'Connected to Upwork':'Connection removed'}</p></div>
+            <div className="min-w-0"><h3 className="break-words text-sm font-semibold leading-5"><Link className="underline underline-offset-4" href={`/bidding/rankings/${p.id}`}>{p.label}</Link></h3><p className={`mt-1 flex items-center gap-1.5 text-xs ${p.connected?'text-ok':'text-stop'}`}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />{p.connected?'Connected to Upwork':'Connection removed'}</p></div>
           </div>
           <div className="mt-3 min-w-0 text-xs">
             <p className="text-soft">Username / Profile ID</p>
