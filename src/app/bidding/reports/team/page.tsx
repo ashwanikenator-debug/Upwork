@@ -29,7 +29,7 @@ export default async function BiddingReportsPage({searchParams}:{searchParams:Pr
   const roster=people.filter(p=>(!f.person||p.id===f.person)&&inManager(p.id))
   const assigned=(id:string)=>(assignments.data??[]).filter(a=>(!f.profile||a.profile_id===f.profile)&&(a.bidder_id===id||a.handler_ids.includes(id)))
   const selectedAssignments=(assignments.data??[]).filter(a=>(!f.profile||a.profile_id===f.profile)&&roster.some(person=>a.bidder_id===person.id||a.handler_ids.includes(person.id)))
-  const projectProfiles=profiles.filter(p=>(!f.profile||p.id===f.profile)&&(!(f.person||f.manager)||selectedAssignments.some(a=>a.profile_id===p.id))).map(p=>({...p,assignment:selectedAssignments.filter(a=>a.profile_id===p.id).map(a=>personName(a.bidder_id)+' (primary)'+(a.handler_ids.length?' · '+a.handler_ids.map(personName).join(', ')+' (handlers)':'')).join('; ')}))
+  const projectProfiles=profiles.filter(p=>(!f.profile||p.id===f.profile)&&(!(f.person||f.manager)||selectedAssignments.some(a=>a.profile_id===p.id&&roster.some(person=>a.bidder_id===person.id)))).map(p=>({...p,assignment:selectedAssignments.filter(a=>a.profile_id===p.id).map(a=>personName(a.bidder_id)+' (primary)'+(a.handler_ids.some(id=>id!==a.bidder_id)?' · '+a.handler_ids.filter(id=>id!==a.bidder_id).map(personName).join(', ')+' (handlers)':'')).join('; ')}))
   const label=(id:string|null)=>{
     if(!id)return 'No manager recorded'
     if(f.group==='day')return id
