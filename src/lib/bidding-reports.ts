@@ -10,4 +10,4 @@ export const reportFiltersSchema=z.object({
   profile:optionalId,manager:optionalId,person:optionalId,
 }).refine(v=>v.from<=v.to && (Date.parse(v.to)-Date.parse(v.from))/86400000<=365,{message:'Choose a date range of up to 366 days.'})
 export type ReportCounts={total:number;bids:number;invitations:number;direct_messages:number;drafts:number;replied:number;offers:number;wins:number}
-export type BiddingReport={totals:ReportCounts & {logged_date_fallback:number};rows:(ReportCounts & {key:string|null})[];truncated:boolean}
+export type BiddingReport={sourceOutcomes:{source:import('./bidding-tracker').BidSource;activities:number;offers:number;wins:number}[];items:(import('./bidding-tracker').BiddingRecord&{activity_date:string})[];totals:ReportCounts & {logged_date_fallback:number};rows:(ReportCounts & {key:string|null})[];truncated:boolean}

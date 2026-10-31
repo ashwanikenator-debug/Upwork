@@ -33,11 +33,15 @@ do $$ begin
  insert into public.bidding_upwork_items select * from public.bidding_upwork_items where entity_key='p1';
  raise exception 'FAIL duplicate import created';
 exception when unique_violation then raise notice 'PASS import identity deduplicates'; end $$;
+update public.bidding_upwork_items set upstream_status='Hired' where entity_key='p1';
+update public.bidding_upwork_items set upstream_status='Offered' where entity_key='p2';
 insert into public.bidding_profile_content(profile_id,title) values('aaaaaaaa-0000-0000-0000-000000000001','SEO Expert'),('aaaaaaaa-0000-0000-0000-000000000002','Other profile');
 insert into public.bidding_proposal_connects values('aaaaaaaa-0000-0000-0000-000000000001','p1',20,20,20,20,array['Recorded debit only'],now());
 set local role authenticated;
 select pg_temp.check('first content update is claimed',public.claim_bidding_profile_content('aaaaaaaa-0000-0000-0000-000000000001'),true);
 select pg_temp.check('duplicate content update is blocked',public.claim_bidding_profile_content('aaaaaaaa-0000-0000-0000-000000000001'),false);
+select pg_temp.check('saved hire status stays with originating bid',(select (x->>'hired')::int from jsonb_array_elements(public.bidding_upwork_report('2026-10-01','2026-10-31')->'statusOutcomes') x where x->>'source'='bid'),1);
+select pg_temp.check('saved offer status remains invitation',(select (x->>'offered')::int from jsonb_array_elements(public.bidding_upwork_report('2026-10-01','2026-10-31')->'statusOutcomes') x where x->>'source'='invitation'),1);
 select pg_temp.check('activity row exposes its own matched Connects',(select (x->'connects'->>'spent_min')::int from jsonb_array_elements(public.bidding_upwork_report('2026-10-01','2026-10-31')->'items') x where x->>'entity_key'='p1'),20);
 select pg_temp.check('projects use contract start date and India boundary',jsonb_array_length(public.bidding_conversion_report('2026-10-01','2026-10-30')->'contracts'),2);
 select pg_temp.check('contract reads cannot change verified invitation source',(select source from public.bidding_upwork_items where entity_key='p2'),'invitation');

@@ -131,9 +131,18 @@ do $$ begin
  perform public.save_bidding_record('9b000000-0000-0000-0000-000000000012','{"profileId":"aaaaaaaa-0000-0000-0000-000000000002","handlerId":"9a000000-0000-0000-0000-000000000001","source":"direct_enquiry","stage":"received","title":"Bid reply is not direct","referenceUrl":"https://www.upwork.com/jobs/~manager-own"}',null);
  raise exception 'FAIL bid link counted again as direct enquiry';
 exception when unique_violation then raise notice 'PASS source cannot be counted twice for same profile and link'; end $$;
+reset role;
+update public.bidding_records set stage='offer' where id='9b000000-0000-0000-0000-000000000010';
+set local role authenticated;
+select pg_temp.check('direct enquiry offer remains in its source',(select (x->>'offers')::int from jsonb_array_elements(public.bidding_activity_report((now() at time zone 'Asia/Kolkata')::date-1,(now() at time zone 'Asia/Kolkata')::date)->'sourceOutcomes') x where x->>'source'='direct_enquiry'),1);
+reset role;
+update public.bidding_records set stage='won' where id='9b000000-0000-0000-0000-000000000010';
+set local role authenticated;
+select pg_temp.check('won record is not counted again as a pending offer',(select (x->>'offers')::int+(x->>'wins')::int from jsonb_array_elements(public.bidding_activity_report((now() at time zone 'Asia/Kolkata')::date-1,(now() at time zone 'Asia/Kolkata')::date)->'sourceOutcomes') x where x->>'source'='direct_enquiry'),1);
 set request.jwt.claim.sub='9a000000-0000-0000-0000-000000000002';
 do $$ declare today date:=(now() at time zone 'Asia/Kolkata')::date; r jsonb; begin
  r:=public.bidding_activity_report(today-1,today);
+ perform pg_temp.check('person activity detail respects row visibility',jsonb_array_length(r->'items'),1);
  perform pg_temp.check('other manager report limited to handled invitation',(r#>>'{totals,total}')::int,1);
  r:=public.bidding_activity_report(today-1,today,'manager','aaaaaaaa-0000-0000-0000-000000000002');
  perform pg_temp.check('forged profile filter cannot expose other team',(r#>>'{totals,total}')::int,0);
