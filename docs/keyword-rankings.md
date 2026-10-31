@@ -2,7 +2,7 @@
 
 Owner-only management dashboard: `/bidding/rankings`, linked from Bidding.
 
-- Nine initial SEO keywords; additional keywords can be added.
+- Nine initial SEO keywords; additional keywords can be added. Hover over a profile name or position for all saved keyword positions, or click/tap to keep the panel open. Escape/Close restores focus. The panel uses the selected search account and distinguishes untested, failed and partial checks; it makes no additional Upwork requests.
 - One fixed connected search account per comparison. Worldwide freelancer search, no extra filters, first 100 result slots, 25 per page. Organic positions exclude paid slots. Paid positions retain their original result slot. Compare only complete observations for the same keyword/account. Failed or partial attempts never replace a previous complete observation.
 - Job demand is a separate metric: title matching, newest first, at most 40 results; count unique job IDs by published timestamp in the preceding seven complete IST days. Partial counts are lower bounds. Keyword rows overlap and must not be added. No client search-volume claim.
 - Changes and repeated declines are review signals, not causes or guarantees of business outcomes. Not-found is bounded to checked results, never rank 101 or a reason to stop bidding.
