@@ -465,6 +465,8 @@ export type Database = {
   public: {
     Tables: {
       bidding_profile_content: Table<import('./profile-content-audit').ProfileContent,Partial<import('./profile-content-audit').ProfileContent>&{profile_id:string}>
+      bidding_profile_keywords: Table<{profile_id:string;keyword_id:string}>
+      bidding_profile_keyword_sets: Table<{profile_id:string;created_at:string}>
       bidding_ranking_keywords: Table<import('./keyword-rankings').RankingKeyword>
       bidding_ranking_runs: Table<import('./keyword-rankings').RankingRun & {started_by:string}>
       bidding_ranking_results: Table<import('./keyword-rankings').RankingResult>
@@ -634,6 +636,7 @@ export type Database = {
     Functions: {
       claim_bidding_profile_content: {Args:{p_profile:string};Returns:boolean}
       can_view_bidding_profile_content: {Args:{p_profile:string};Returns:boolean}
+      manage_profile_keyword: {Args:{p_profile:string;p_action:string;p_keyword:string|null;p_query:string|null};Returns:string}
       manage_bidding_keyword: {Args:{p_action:string;p_keyword:string|null;p_query:string|null};Returns:string}
       start_bidding_ranking: {Args:{p_keyword:string;p_reference:string;p_kind:string};Returns:string}
       finish_bidding_ranking: {Args:{p_run:string;p_status:string;p_checked:number;p_organic:number;p_error:string|null;p_jobs:number|null;p_results:import('./keyword-rankings').RankingResult[]};Returns:undefined}

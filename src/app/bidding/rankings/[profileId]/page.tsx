@@ -6,7 +6,9 @@ import {createClient} from '@/lib/supabase/server'
 import {createAdminClient} from '@/lib/supabase/admin'
 import {AppShell} from '@/components/app-shell'
 import {PageHead,Panel,Notice,buttonClass} from '@/components/ui'
+import {RankingKeywordManager} from '@/components/ranking-keyword-manager'
 import {ProfileContentControls} from '@/components/profile-content-controls'
+import {pagedRead} from '@/lib/paged-read'
 import {keywordPresence} from '@/lib/profile-content-audit'
 import {profileKeywordVisibility,type RankingRun} from '@/lib/keyword-rankings'
 import {formatDateTime} from '@/lib/format'
@@ -17,7 +19,8 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
  const db=await createClient(),access=await db.rpc('can_view_bidding_profile_content',{p_profile:profileId})
  if(access.error)return <AppShell user={user} area="bidding"><Notice tone="stop">Could not verify profile access. Please refresh and try again.</Notice></AppShell>
  if(!access.data)notFound()
- const [options,content,keywords]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.from('bidding_profile_content').select('*').eq('profile_id',profileId).maybeSingle(),db.from('bidding_ranking_keywords').select('*').eq('active',true).order('created_at')])
+ const [options,content,catalog,targets]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.from('bidding_profile_content').select('*').eq('profile_id',profileId).maybeSingle(),pagedRead((from,to)=>db.from('bidding_ranking_keywords').select('*').order('created_at').order('id').range(from,to)),pagedRead((from,to)=>db.from('bidding_profile_keywords').select('*').eq('profile_id',profileId).order('keyword_id').range(from,to))])
+ const keywords={data:(catalog.data??[]).filter(k=>targets.data?.some(t=>t.keyword_id===k.id)),error:catalog.error??targets.error}
  const profile=options.data?.profiles.find(p=>p.id===profileId)
  if(options.error||content.error||keywords.error)return <AppShell user={user} area="bidding"><Notice tone="stop">Could not load the saved profile review. Please refresh and try again.</Notice></AppShell>
  if(!profile)notFound()
@@ -37,6 +40,7 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
   <div className="mb-5 flex flex-wrap gap-2"><Link className={buttonClass()} href={user.role==='owner'?'/bidding/rankings':'/bidding/tracker'}>Back to profiles</Link>{profile.profileUrl&&<a className={buttonClass()} href={profile.profileUrl} target="_blank" rel="noreferrer">Open Upwork profile</a>}</div>
   <div className="space-y-5">
    <div className="grid gap-3 sm:grid-cols-3">{[['Connection',profile.connected?'Connected':'Disconnected'],['Organic keywords observed',failed?'Unavailable':visibility.observedCount?`${visibility.organicCount} / ${rows.length}`:'Not checked'],['Profile content saved',formatDateTime(saved?.fetched_at)]].map(([heading,value])=><div key={heading} className="rounded-xl border border-line bg-surface p-4"><p className="text-xs text-soft">{heading}</p><p className="mt-2 font-semibold">{value}</p></div>)}</div>
+   {user.role==='owner'&&<RankingKeywordManager profileId={profileId} referenceId={account} keywords={keywords.data}/>}
    {user.role==='owner'?<ProfileContentControls profileId={profileId} portfolio={saved?.portfolio_text??null} connected={profile.connected}/>:<p className="text-sm text-soft">Shared review for your assigned profile. A portal owner manages keywords and refreshes the saved content.</p>}
    {!saved?.fetched_at&&<Notice tone="warn">Profile content has not been saved yet. A portal owner can use “Update profile content”. Missing content is not evidence that a keyword is absent from Upwork.</Notice>}
    {saved?.fetched_at&&<p className="text-xs text-soft">Review the saved date before making changes; this is a snapshot, not a live view of Upwork.</p>}

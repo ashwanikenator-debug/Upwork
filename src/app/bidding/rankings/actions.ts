@@ -21,13 +21,25 @@ export async function manageRankingKeyword(input:{action:'add'|'edit'|'delete';i
  revalidatePath('/bidding/rankings');return{ok:true,id:data}
 }
 
+export async function manageProfileKeyword(input:{profileId:string;action:'add'|'edit'|'delete';id?:string;query?:string}){
+ const user=await requireUser({allowBidding:true})
+ if(user.role!=='owner')return{error:'Only portal owners can manage profile keywords.'}
+ const parsed=z.object({profileId:z.uuid(),action:z.enum(['add','edit','delete']),id:z.uuid().optional(),query:z.string().max(200).optional()}).safeParse(input)
+ if(!parsed.success)return{error:'Check the profile and keyword and try again.'}
+ const {profileId,action,id,query}=parsed.data,db=await createClient()
+ const {data,error}=await db.rpc('manage_profile_keyword',{p_profile:profileId,p_action:action,p_keyword:id??null,p_query:query??null})
+ if(error)return{error:error.code==='23505'?'This keyword is already tracked for this profile.':error.code==='22023'?error.message:'Could not save profile keywords. Refresh and try again.'}
+ revalidatePath('/bidding/rankings');revalidatePath(`/bidding/rankings/${profileId}`)
+ return{ok:true,id:data}
+}
+
 export async function checkKeyword(input:{keywordId:string;referenceId:string;kind:'ranking'|'demand'}){
  const actor=await requireUser({allowBidding:true})
  if(actor.role!=='owner')return{error:'Only portal owners can run these checks.'}
  const parsed=z.object({keywordId:z.uuid(),referenceId:z.uuid(),kind:z.enum(['ranking','demand'])}).safeParse(input)
  if(!parsed.success)return{error:'Choose a keyword and search account.'}
  const {keywordId,referenceId,kind}=parsed.data,db=await createClient()
- const [keyword,options]=await Promise.all([db.from('bidding_ranking_keywords').select('*').eq('id',keywordId).eq('active',true).single(),db.rpc('bidding_tracker_options',{})])
+ const [keyword,options]=await Promise.all([db.from('bidding_ranking_keywords').select('*').eq('id',keywordId).single(),db.rpc('bidding_tracker_options',{})])
  if(keyword.error||options.error||!options.data?.profiles.some(p=>p.id===referenceId&&p.connected))return{error:'Could not load the keyword or connected search account. Refresh and try again.'}
  if(kind==='demand'&&keyword.data.query.split(/\s+/).length>3)return{error:'Job-demand title searches support up to three words. Add a shorter keyword.'}
  const claimed=await db.rpc('start_bidding_ranking',{p_keyword:keywordId,p_reference:referenceId,p_kind:kind})
