@@ -2,6 +2,23 @@ export type RankingKeyword={id:string;query:string;active:boolean;created_at:str
 export type RankingRun={id:string;keyword_id:string;reference_profile_id:string;kind:'ranking'|'demand';started_at:string;finished_at:string|null;status:'running'|'complete'|'partial'|'failed';checked_count:number;organic_checked:number;error:string|null;window_start:string|null;window_end:string|null;job_count:number|null}
 export type RankingResult={run_id:string;profile_id:string;organic_position:number|null;result_position:number|null;boosted_position:number|null;status:'found'|'not_found'|'incomplete'|'identity_missing'}
 export type SearchResult={profile_key:string;boosted:boolean}
+/** One observation per keyword, from one reference account. Paid-only hits do not count as organic rankings. */
+export function profileKeywordVisibility(profileId:string,referenceId:string,keywords:RankingKeyword[],runs:RankingRun[],results:RankingResult[]){
+ const scoped=runs.filter(r=>r.reference_profile_id===referenceId&&r.kind==='ranking').sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))
+ const rows=keywords.map(keyword=>{
+  const history=scoped.filter(r=>r.keyword_id===keyword.id),complete=history.filter(r=>r.status==='complete'),run=complete[0]??history.find(r=>r.status==='partial')
+  const result=run?results.find(r=>r.run_id===run.id&&r.profile_id===profileId):undefined
+  const prior=complete[1]?results.find(r=>r.run_id===complete[1].id&&r.profile_id===profileId):undefined
+  return{keyword,run,result,attempt:history[0],change:run?.status==='complete'?positionChange(result?.organic_position??null,prior?.organic_position??null):null}
+ })
+ const organicCount=rows.filter(r=>r.result?.organic_position!=null).length
+ const paidCount=rows.filter(r=>r.result?.boosted_position!=null).length
+ const observedCount=rows.filter(r=>r.result&&r.result.status!=='identity_missing').length
+ const completeCount=rows.filter(r=>r.run?.status==='complete'&&r.result&&r.result.status!=='identity_missing').length
+ const partialCount=rows.filter(r=>r.run?.status==='partial'&&r.result&&r.result.status!=='identity_missing').length
+ const lastObservedAt=rows.map(r=>r.result?r.run?.finished_at:null).filter((s):s is string=>!!s).sort((a,b)=>Date.parse(b)-Date.parse(a))[0]??null
+ return{rows,organicCount,paidCount,observedCount,completeCount,partialCount,unavailableCount:keywords.length-observedCount,lastObservedAt}
+}
 export function profileKey(url:string|null|undefined){
  if(!url)return null
  try{const u=new URL(url);if(u.protocol!=='https:'||!['upwork.com','www.upwork.com'].includes(u.hostname)||u.username||u.password||u.port)return null;return u.pathname.match(/^\/freelancers\/(~[a-zA-Z0-9]+)\/?$/)?.[1]??null}catch{return null}

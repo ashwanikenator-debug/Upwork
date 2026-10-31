@@ -1,0 +1,27 @@
+'use client'
+import {profileKeywordVisibility,type RankingKeyword,type RankingRun,type RankingResult} from '@/lib/keyword-rankings'
+import {formatDateTime} from '@/lib/format'
+import type {TrackerOptions} from '@/lib/bidding-tracker'
+
+export function ProfileVisibilityOverview({profiles,keywords,runs,results,referenceId,openProfile,onHover,onOpen}:{
+ profiles:TrackerOptions['profiles'];keywords:RankingKeyword[];runs:RankingRun[];results:RankingResult[];referenceId:string;openProfile?:string;onHover:(id:string)=>void;onOpen:(id:string,trigger:HTMLButtonElement)=>void
+}){
+ return <section className="space-y-3" aria-label="Keyword coverage by profile">
+  <div><h2 className="font-semibold">How many keywords does each profile rank for?</h2><p className="mt-1 text-sm text-soft">Hover over a profile or its keyword count to see all keyword positions. Click or tap to keep the details open.</p></div>
+  <p className="text-xs leading-5 text-soft">Counts are observed matches across {keywords.length} tracked keywords, not rank positions. Organic and paid matches are separate and can overlap. Incomplete checks may miss other matches; a blank count is not zero.</p>
+  <div className="overflow-x-auto rounded-xl border border-line bg-surface"><table className="w-full min-w-[700px] text-left text-sm">
+   <thead className="border-b border-line bg-sunk text-xs text-soft"><tr>{['Profile','Keywords ranked · Organic','Paid keywords','Check coverage','Last observation'].map(label=><th key={label} className="px-5 py-4 font-medium">{label}</th>)}</tr></thead>
+   <tbody>{profiles.map(profile=>{
+    const v=profileKeywordVisibility(profile.id,referenceId,keywords,runs,results)
+    const trigger={ 'data-profile-peek':profile.id,'aria-haspopup':'dialog' as const,'aria-expanded':openProfile===profile.id,'aria-controls':openProfile===profile.id?'profile-keyword-peek':undefined,onMouseEnter:()=>onHover(profile.id),onClick:(event:React.MouseEvent<HTMLButtonElement>)=>onOpen(profile.id,event.currentTarget)}
+    return <tr key={profile.id} className="border-b border-line last:border-0 hover:bg-sunk/40">
+     <td className="px-5 py-4"><button {...trigger} className="text-left font-medium underline decoration-dotted underline-offset-4 focus-visible:outline-2">{profile.label}</button><p className="mt-1 text-xs text-soft">{profile.username||'Username not added'}{profile.profileUrl&&<> · <a className="underline" href={profile.profileUrl} target="_blank" rel="noreferrer">Open profile</a></>}</p></td>
+     <td className="px-5 py-4"><button {...trigger} aria-label={`View ${profile.label} keyword count and rankings`} className="rounded-lg bg-sunk px-3 py-2 text-base font-semibold tabular-nums underline decoration-dotted underline-offset-4 focus-visible:outline-2">{v.observedCount?`${v.organicCount} ${v.organicCount===1?'keyword':'keywords'}`:'—'}</button><p className="mt-1 text-xs text-soft">{v.observedCount?'Observed organic matches':'No result yet'}</p></td>
+     <td className="px-5 py-4 tabular-nums">{v.observedCount?v.paidCount:'—'}</td>
+     <td className="px-5 py-4 text-xs text-soft"><span className={v.completeCount<keywords.length?'text-warn':''}>{v.completeCount} / {keywords.length} complete</span>{v.partialCount>0&&<p className="mt-1">{v.partialCount} partial</p>}{v.unavailableCount>0&&<p className="mt-1">{v.unavailableCount} without results</p>}</td>
+     <td className="px-5 py-4 text-xs text-soft">{formatDateTime(v.lastObservedAt)}</td>
+    </tr>
+   })}</tbody>
+  </table>{!profiles.length&&<p className="p-6 text-sm text-soft">No matching profiles.</p>}</div>
+ </section>
+}

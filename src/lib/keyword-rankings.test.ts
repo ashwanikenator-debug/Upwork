@@ -20,3 +20,30 @@ test('job demand uses published timestamp, exact half-open window and unique ide
  assert.throws(()=>parseDemandPage({jobs:[{id:'a',created_date:'2026-10-24'}],pageInfo:{hasNextPage:false}}))
  assert.throws(()=>parseDemandPage({jobs:[],pageInfo:{hasNextPage:false},filters_ignored:['title']}))
 })
+
+import {profileKeywordVisibility,type RankingKeyword,type RankingRun,type RankingResult} from './keyword-rankings.ts'
+const keywords:RankingKeyword[]=['seo','local','audit'].map(id=>({id,query:id,active:true,created_at:'2026-10-01'}))
+const run=(id:string,keyword_id:string,status:RankingRun['status']='complete',reference_profile_id='ref',started_at='2026-10-30T10:00:00Z'):RankingRun=>({id,keyword_id,status,reference_profile_id,kind:'ranking',started_at,finished_at:started_at,checked_count:25,organic_checked:25,error:null,window_start:null,window_end:null,job_count:null})
+const observation=(run_id:string,organic_position:number|null,boosted_position:number|null=null,profile_id='profile'):RankingResult=>({run_id,profile_id,organic_position,boosted_position,result_position:organic_position,status:organic_position!==null||boosted_position!==null?'found':'not_found'})
+test('profile overview counts unique organic keywords, excludes other accounts and separates paid matches',()=>{
+ const runs=[run('old','seo','complete','ref','2026-10-29T10:00:00Z'),run('new','seo'),run('paid','local'),run('foreign','audit','complete','other')]
+ const summary=profileKeywordVisibility('profile','ref',keywords,runs,[observation('old',8),observation('new',4,2),observation('paid',null,3),observation('foreign',1),observation('new',1,null,'someone-else')])
+ assert.equal(summary.organicCount,1)
+ assert.equal(summary.paidCount,2)
+ assert.equal(summary.completeCount,2)
+ assert.equal(summary.unavailableCount,1)
+ assert.equal(summary.rows[0].result?.organic_position,4)
+ assert.equal(summary.rows[0].change,4)
+})
+test('overview retains complete observations after failed or partial attempts; unknown is not complete zero',()=>{
+ const summary=profileKeywordVisibility('profile','ref',keywords,[run('baseline','seo','complete','ref','2026-10-28T10:00:00Z'),run('partial','seo','partial'),run('failed','seo','failed','ref','2026-10-31T10:00:00Z'),run('partial-local','local','partial')],[observation('baseline',6),observation('partial',3),{...observation('partial-local',null),status:'incomplete'}])
+ assert.equal(summary.organicCount,1)
+ assert.equal(summary.rows[0].result?.organic_position,6)
+ assert.equal(summary.rows[0].attempt.status,'failed')
+ assert.equal(summary.completeCount,1)
+ assert.equal(summary.partialCount,1)
+ assert.equal(summary.unavailableCount,1)
+ const empty=profileKeywordVisibility('profile','ref',keywords,[],[])
+ assert.equal(empty.observedCount,0)
+ assert.equal(empty.lastObservedAt,null)
+})
