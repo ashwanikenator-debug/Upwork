@@ -19,6 +19,8 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
  const db=await createClient(),access=await db.rpc('can_view_bidding_profile_content',{p_profile:profileId})
  if(access.error)return <AppShell user={user} area="bidding"><Notice tone="stop">Could not verify profile access. Please refresh and try again.</Notice></AppShell>
  if(!access.data)notFound()
+ const manageAccess=await db.rpc('can_manage_profile_keywords',{p_profile:profileId})
+ const canManageKeywords=!manageAccess.error&&manageAccess.data===true
  const [options,content,catalog,targets]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.from('bidding_profile_content').select('*').eq('profile_id',profileId).maybeSingle(),pagedRead((from,to)=>db.from('bidding_ranking_keywords').select('*').order('created_at').order('id').range(from,to)),pagedRead((from,to)=>db.from('bidding_profile_keywords').select('*').eq('profile_id',profileId).order('keyword_id').range(from,to))])
  const keywords={data:(catalog.data??[]).filter(k=>targets.data?.some(t=>t.keyword_id===k.id)),error:catalog.error??targets.error}
  const profile=options.data?.profiles.find(p=>p.id===profileId)
@@ -30,7 +32,7 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
  const ids=(observations.data??[]).map(r=>r.run_id)
  for(let offset=0;offset<ids.length;offset+=40){const batch=await admin.from('bidding_ranking_runs').select('*').in('id',ids.slice(offset,offset+40));if(batch.error)failed=true;else runs.push(...(batch.data??[]))}
  runs.sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))
- const account=reference&&z.uuid().safeParse(reference).success?reference:runs[0]?.reference_profile_id??profileId
+ const account=user.role!=='owner'?profileId:reference&&z.uuid().safeParse(reference).success?reference:runs[0]?.reference_profile_id??profileId
  const visibility=profileKeywordVisibility(profileId,account,keywords.data??[],runs,observations.data??[]),saved=content.data
  const rows=visibility.rows.map(row=>({...row,title:keywordPresence(saved?.title,row.keyword.query),description:keywordPresence(saved?.description,row.keyword.query),skills:keywordPresence(saved?.skills.join(' '),row.keyword.query),portfolio:keywordPresence(saved?.portfolio_text,row.keyword.query)}))
  const label=(value:boolean|null)=>value===null?'Data unavailable':value?'Phrase found':'Phrase not found'
@@ -40,8 +42,8 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
   <div className="mb-5 flex flex-wrap gap-2"><Link className={buttonClass()} href={user.role==='owner'?'/bidding/rankings':'/bidding/tracker'}>Back to profiles</Link>{profile.profileUrl&&<a className={buttonClass()} href={profile.profileUrl} target="_blank" rel="noreferrer">Open Upwork profile</a>}</div>
   <div className="space-y-5">
    <div className="grid gap-3 sm:grid-cols-3">{[['Connection',profile.connected?'Connected':'Disconnected'],['Organic keywords observed',failed?'Unavailable':visibility.observedCount?`${visibility.organicCount} / ${rows.length}`:'Not checked'],['Profile content saved',formatDateTime(saved?.fetched_at)]].map(([heading,value])=><div key={heading} className="rounded-xl border border-line bg-surface p-4"><p className="text-xs text-soft">{heading}</p><p className="mt-2 font-semibold">{value}</p></div>)}</div>
-   {user.role==='owner'&&<RankingKeywordManager profileId={profileId} referenceId={account} keywords={keywords.data}/>}
-   {user.role==='owner'?<ProfileContentControls profileId={profileId} portfolio={saved?.portfolio_text??null} connected={profile.connected}/>:<p className="text-sm text-soft">Shared review for your assigned profile. A portal owner manages keywords and refreshes the saved content.</p>}
+   {canManageKeywords&&<RankingKeywordManager profileId={profileId} referenceId={account} keywords={keywords.data}/>}
+   {user.role==='owner'?<ProfileContentControls profileId={profileId} portfolio={saved?.portfolio_text??null} connected={profile.connected}/>:<p className="text-sm text-soft">Shared review for your assigned profile. Your bidding manager or a portal owner manages keywords. A portal owner refreshes the saved content.</p>}
    {!saved?.fetched_at&&<Notice tone="warn">Profile content has not been saved yet. A portal owner can use “Update profile content”. Missing content is not evidence that a keyword is absent from Upwork.</Notice>}
    {saved?.fetched_at&&<p className="text-xs text-soft">Review the saved date before making changes; this is a snapshot, not a live view of Upwork.</p>}
    <Panel title="Recommended next steps" hint="Automated content checks · Guidance for review, not an Upwork ranking score">

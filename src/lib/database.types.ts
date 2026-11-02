@@ -634,6 +634,7 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      can_manage_profile_keywords: {Args:{p_profile:string};Returns:boolean}
       claim_bidding_profile_content: {Args:{p_profile:string};Returns:boolean}
       can_view_bidding_profile_content: {Args:{p_profile:string};Returns:boolean}
       manage_profile_keyword: {Args:{p_profile:string;p_action:string;p_keyword:string|null;p_query:string|null};Returns:string}

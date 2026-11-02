@@ -22,8 +22,7 @@ export async function manageRankingKeyword(input:{action:'add'|'edit'|'delete';i
 }
 
 export async function manageProfileKeyword(input:{profileId:string;action:'add'|'edit'|'delete';id?:string;query?:string}){
- const user=await requireUser({allowBidding:true})
- if(user.role!=='owner')return{error:'Only portal owners can manage profile keywords.'}
+ await requireUser({allowBidding:true})
  const parsed=z.object({profileId:z.uuid(),action:z.enum(['add','edit','delete']),id:z.uuid().optional(),query:z.string().max(200).optional()}).safeParse(input)
  if(!parsed.success)return{error:'Check the profile and keyword and try again.'}
  const {profileId,action,id,query}=parsed.data,db=await createClient()
@@ -35,10 +34,13 @@ export async function manageProfileKeyword(input:{profileId:string;action:'add'|
 
 export async function checkKeyword(input:{keywordId:string;referenceId:string;kind:'ranking'|'demand'}){
  const actor=await requireUser({allowBidding:true})
- if(actor.role!=='owner')return{error:'Only portal owners can run these checks.'}
  const parsed=z.object({keywordId:z.uuid(),referenceId:z.uuid(),kind:z.enum(['ranking','demand'])}).safeParse(input)
  if(!parsed.success)return{error:'Choose a keyword and search account.'}
  const {keywordId,referenceId,kind}=parsed.data,db=await createClient()
+ if(actor.role!=='owner'){
+  const permission=await db.rpc('can_manage_profile_keywords',{p_profile:referenceId})
+  if(kind!=='ranking'||permission.error||!permission.data)return{error:'Only your profile’s bidding manager or a portal owner can run this check.'}
+ }
  const [keyword,options]=await Promise.all([db.from('bidding_ranking_keywords').select('*').eq('id',keywordId).single(),db.rpc('bidding_tracker_options',{})])
  if(keyword.error||options.error||!options.data?.profiles.some(p=>p.id===referenceId&&p.connected))return{error:'Could not load the keyword or connected search account. Refresh and try again.'}
  if(kind==='demand'&&keyword.data.query.split(/\s+/).length>3)return{error:'Job-demand title searches support up to three words. Add a shorter keyword.'}
