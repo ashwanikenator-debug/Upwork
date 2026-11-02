@@ -465,6 +465,8 @@ type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
 export type Database = {
   public: {
     Tables: {
+      bidding_visibility_batches: Table<import('./visibility-refresh').VisibilityBatch>
+      bidding_visibility_jobs: Table<import('./visibility-refresh').VisibilityQueueJob>
       bidding_profile_content: Table<import('./profile-content-audit').ProfileContent,Partial<import('./profile-content-audit').ProfileContent>&{profile_id:string}>
       bidding_profile_keywords: Table<{profile_id:string;keyword_id:string}>
       bidding_profile_keyword_sets: Table<{profile_id:string;created_at:string}>
@@ -636,6 +638,8 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      request_visibility_refresh:{Args:{p_profile:string};Returns:string}
+      claim_visibility_job:{Args:Record<string,never>;Returns:import('./visibility-refresh').VisibilityJob|null}
       can_see_target: {Args:{p_type:'room'|'job';p_id:string};Returns:boolean}
       store_draft_with_files: {Args:{p_id:string;p_actor:string;p_room:string;p_owner:string;p_body:string;p_note:string|null;p_files:import('./draft-attachments').StoredDraftFile[]};Returns:string}
       can_manage_profile_keywords: {Args:{p_profile:string};Returns:boolean}

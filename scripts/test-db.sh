@@ -124,6 +124,8 @@ docker cp "$ROOT/supabase/tests/manager_profile_keywords_test.sql" "$CONTAINER:/
 
 docker cp "$ROOT/supabase/tests/draft_attachments_test.sql" "$CONTAINER:/tmp/draft-attachments.sql" >/dev/null
 
+docker cp "$ROOT/supabase/tests/visibility_refresh_test.sql" "$CONTAINER:/tmp/visibility-refresh.sql" >/dev/null
+
 # Run ONCE and keep the status.
 #
 # This used to run the suite a second time purely to get an exit code, which was
@@ -134,7 +136,7 @@ docker cp "$ROOT/supabase/tests/draft_attachments_test.sql" "$CONTAINER:/tmp/dra
 # success, which is the worst possible combination and hid real failures behind
 # a green-looking log.
 set +e
-docker exec "$CONTAINER" psql -U postgres -q -f /tmp/t.sql -f /tmp/n.sql -f /tmp/report.sql -f /tmp/billing.sql -f /tmp/profile-grants.sql -f /tmp/chat-delegation.sql -f /tmp/chat-observers.sql -f /tmp/message-alerts.sql -f /tmp/bidding.sql -f /tmp/owner-inbox.sql -f /tmp/bidding-onboarding.sql -f /tmp/direct-bidding.sql -f /tmp/password-recovery.sql -f /tmp/bidding-records.sql -f /tmp/bidding-connections.sql -f /tmp/bidding-import.sql -f /tmp/keyword-rankings.sql -f /tmp/bidding-member-status.sql -f /tmp/profile-keywords.sql -f /tmp/manager-profile-keywords.sql -f /tmp/draft-attachments.sql > /tmp/rls_out.log 2>&1
+docker exec "$CONTAINER" psql -U postgres -q -f /tmp/t.sql -f /tmp/n.sql -f /tmp/report.sql -f /tmp/billing.sql -f /tmp/profile-grants.sql -f /tmp/chat-delegation.sql -f /tmp/chat-observers.sql -f /tmp/message-alerts.sql -f /tmp/bidding.sql -f /tmp/owner-inbox.sql -f /tmp/bidding-onboarding.sql -f /tmp/direct-bidding.sql -f /tmp/password-recovery.sql -f /tmp/bidding-records.sql -f /tmp/bidding-connections.sql -f /tmp/bidding-import.sql -f /tmp/keyword-rankings.sql -f /tmp/bidding-member-status.sql -f /tmp/profile-keywords.sql -f /tmp/manager-profile-keywords.sql -f /tmp/draft-attachments.sql -f /tmp/visibility-refresh.sql > /tmp/rls_out.log 2>&1
 status=$?
 set -e
 

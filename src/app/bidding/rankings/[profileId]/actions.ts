@@ -32,3 +32,12 @@ export async function savePortfolioText(profileId:string,text:string){
  if(error)return{error:'Could not save portfolio text. Try again.'}
  revalidatePath(`/bidding/rankings/${profileId}`);return{note:'Portfolio review text saved in CRM. Your Upwork profile has not been edited.'}
 }
+
+export async function fetchLatestProfile(profileId:string){
+ await requireUser({allowBidding:true})
+ if(!z.uuid().safeParse(profileId).success)return{error:'Choose a valid profile.'}
+ const {data,error}=await(await createClient()).rpc('request_visibility_refresh',{p_profile:profileId})
+ if(error)return{error:'Could not queue this update. Your bidding manager or owner can refresh connected profiles.'}
+ revalidatePath(`/bidding/rankings/${profileId}`)
+ return{note:'Latest content and all tracked keyword rankings are queued. Saved results remain visible. Updates run in the background within API limits.',batchId:data}
+}

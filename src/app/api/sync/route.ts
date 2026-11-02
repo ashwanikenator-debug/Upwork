@@ -1,5 +1,6 @@
-import { NextResponse, type NextRequest } from 'next/server'
+import { after, NextResponse, type NextRequest } from 'next/server'
 
+import {runVisibilityRefresh} from '@/lib/visibility-refresh'
 import { serverEnv } from '@/lib/env'
 import { safeEqual } from '@/lib/crypto'
 import { logActivity } from '@/lib/activity'
@@ -44,6 +45,8 @@ export async function POST(request: NextRequest) {
   if (since < 20_000) {
     return NextResponse.json({ skipped: `last run ${Math.round(since / 1000)}s ago` }, { status: 202 })
   }
+
+  after(async()=>{try{await runVisibilityRefresh()}catch{await logActivity({actorId:null,action:'visibility.refresh_failed',succeeded:false,error:'Visibility queue check failed. Saved results retained.'})}})
 
   running = true
   const startedAt = Date.now()
