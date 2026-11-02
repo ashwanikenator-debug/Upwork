@@ -1,11 +1,13 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 
 import { createDraft } from '@/app/inbox/draft-actions'
 import { MessageEditor } from '@/components/message-editor'
 import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
 import type { ClientMention } from '@/lib/client-mentions'
+
+import { AttachButton, StagedFiles, useAttachments } from '@/components/attachment-picker'
 
 type Approver = { id: string; name: string }
 
@@ -33,6 +35,20 @@ export function DraftComposer({
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
   const [pending, startTransition] = useTransition()
+
+  const attachments = useAttachments()
+  const [reading, setReading] = useState(false)
+  const readingRef = useRef(false)
+  const requestId = useRef<string | null>(null)
+  const tooLarge = attachments.files.reduce((n, file) => n + file.size, 0) > 10 * 1024 * 1024
+  async function pickFiles(files: FileList | File[] | null) {
+    if (pending || readingRef.current) return
+    readingRef.current = true
+    setReading(true)
+    try { await attachments.add(files) }
+    catch { attachments.setError('Could not read that file. Please select it again.') }
+    finally { readingRef.current = false; setReading(false) }
+  }
 
   const length = body.trim().length
   const overLimit = length > MESSAGE_MAX_LENGTH
@@ -63,6 +79,8 @@ export function DraftComposer({
             setSent(false)
             setBody('')
             setNote('')
+            attachments.clear()
+            requestId.current = null
           }}
           className="mt-3 text-sm text-ink underline underline-offset-2"
         >
@@ -74,11 +92,14 @@ export function DraftComposer({
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (overLimit || length === 0 || !ownerId) return
+    if (pending || readingRef.current || tooLarge || overLimit || length === 0 || !ownerId) return
     setError(null)
+    requestId.current ??= crypto.randomUUID()
 
     startTransition(async () => {
-      const result = await createDraft({ roomId, ownerId, body, note })
+      let result
+      try { result = await createDraft({ roomId, ownerId, body, note, requestId: requestId.current!, files: attachments.files.map(({name,type,size,base64}) => ({name,type,size,base64})) }) }
+      catch { setError('Could not confirm submission. Your draft and files are still here; retry to check the same submission.'); return }
       if (result?.error) {
         setError(result.error)
         return
@@ -88,7 +109,9 @@ export function DraftComposer({
   }
 
   return (
-    <form onSubmit={submit} className="rounded-[--radius] border bg-surface p-4">
+    <form onSubmit={submit} className="rounded-[--radius] border bg-surface p-4" onPaste={(event) => {
+      if (event.clipboardData.files.length) { event.preventDefault(); void pickFiles(event.clipboardData.files) }
+    }}>
       <p className="text-sm font-medium">Write a reply for approval</p>
       <p className="mt-1 text-xs text-soft">
         {reason} Write it here and it goes to the selected approver. Nothing reaches the client
@@ -107,7 +130,15 @@ export function DraftComposer({
         className="mt-3 w-full resize-y rounded-[--radius-sm] bg-sunk px-3 py-2 text-sm outline-none"
       />
 
+      <div className="mt-3">
+        <StagedFiles files={attachments.files} onRemove={attachments.remove} disabled={pending || reading} />
+        <div className="flex items-center gap-2"><AttachButton onPick={pickFiles} disabled={pending || reading} /><span className="text-xs text-soft">{reading ? 'Reading files…' : 'Attach files or paste a screenshot · 5 files, 7 MB each, 10 MB total'}</span></div>
+        <p className="mt-1 text-xs text-soft">Files are saved with this draft and sent only after approval.</p>
+        {(attachments.error || tooLarge) && <p role="alert" className="mt-1 text-xs text-stop">{tooLarge ? 'Remove files to stay within 10 MB per draft.' : attachments.error}</p>}
+      </div>
+
       <input
+        disabled={pending}
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder="Note for the approver (optional, never sent to the client)"
@@ -119,6 +150,7 @@ export function DraftComposer({
           Approver / send from
         </label>
         <select
+          disabled={pending}
           id="approver"
           value={ownerId}
           onChange={(e) => setOwnerId(e.target.value)}
@@ -137,7 +169,7 @@ export function DraftComposer({
 
         <button
           type="submit"
-          disabled={pending || length === 0 || overLimit}
+          disabled={pending || reading || tooLarge || length === 0 || overLimit}
           className="rounded-[--radius-sm] bg-action px-3.5 py-2 text-sm font-medium text-action-ink disabled:opacity-50"
         >
           {pending ? 'Sending…' : 'Send for approval'}

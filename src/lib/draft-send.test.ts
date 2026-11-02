@@ -2,10 +2,12 @@
 // No credentials, production writes or client messages are used by these tests.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 import ts from 'typescript'
+import { validateDraftFiles, verifyStoredDraftFiles } from './draft-attachments.ts'
+import type { StoredDraftFile } from './draft-attachments.ts'
 import { prepareDraftReview } from './draft-review.ts'
 import { canApproveTeamMemberReply } from './approval.ts'
 
@@ -13,9 +15,11 @@ const compiled = ts.transpileModule(readFileSync(new URL('../app/inbox/draft-act
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
 }).outputText
 
-function setup(options: { auditFails?: boolean; sendFails?: boolean; saveFails?: boolean; userId?: string; canSend?: boolean } = {}) {
-  const draft: Record<string,unknown> = {id:'draft',owner_id:'reviewer',author_id:'author',room_id:'room',body:'Original',status:'pending',decided_at:null,updated_at:'v1'}
+function setup(options: { auditFails?: boolean; sendFails?: boolean; saveFails?: boolean; userId?: string; canSend?: boolean; files?: StoredDraftFile[]; missingFile?: boolean; uploadFails?: boolean; partialUpload?: boolean } = {}) {
+  const draft: Record<string,unknown> = {id:'draft',owner_id:'reviewer',author_id:'author',room_id:'room',body:'Original',status:'pending',decided_at:null,updated_at:'v1',attachments:options.files?.map(({id,name,type,size,sha256})=>({id,name,type,size,sha256}))??[]}
   const sent: string[] = []
+  const uploads: unknown[] = []
+  const sentFiles: unknown[] = []
   const audits: Record<string,unknown>[] = []
   const attribution: Record<string,unknown>[] = []
   const db = {from(table: string) {
@@ -41,6 +45,7 @@ function setup(options: { auditFails?: boolean; sendFails?: boolean; saveFails?:
         }
         return {data:{...draft},error:null}
       }
+      if (table==='outbound_draft_files') return {data:options.missingFile?[]:options.files??[],error:null}
       if (table==='activity_log') {
         if (options.auditFails) return {data:null,error:{message:'audit unavailable'}}
         audits.push(values)
@@ -52,17 +57,18 @@ function setup(options: { auditFails?: boolean; sendFails?: boolean; saveFails?:
   }}
   const exports: Record<string,(...args:unknown[])=>Promise<{error?:string;ok?:boolean;locked?:boolean}>> = {}
   const mocks: Record<string,unknown> = {
-    'node:crypto':{createHash}, 'next/cache':{revalidatePath(){}},
+    'node:crypto':{createHash,randomUUID}, 'next/cache':{revalidatePath(){}},
     '@/lib/auth':{requireInboxUser:async()=>({id:options.userId??'reviewer',role:'team_lead'})},
+    '@/lib/supabase/server':{}, '@/lib/draft-attachments':{validateDraftFiles,verifyStoredDraftFiles},
     '@/lib/activity':{logActivity:async(entry:Record<string,unknown>)=>{audits.push(entry)}},
     '@/lib/supabase/admin':{createAdminClient:()=>db}, '@/lib/wait':{},
     '@/lib/upwork/profiles':{resolveReplyProfile:async()=>({profileId:'profile',canSend:options.canSend!==false}),loadProfile:async()=>({})},
-    '@/lib/upwork/transport-mcp':{mcpTransport:{sendMessage:async(_profile:unknown,_room:unknown,body:string)=>{sent.push(body);if(options.sendFails)throw new Error('network timeout')}}},
+    '@/lib/upwork/transport-mcp':{mcpTransport:{uploadAttachments:async(_profile:unknown,_room:unknown,files:unknown[])=>{uploads.push(files);if(options.uploadFails)throw new Error('upload failed');return options.partialUpload?[]:files.map((_,i)=>({fileId:String(i)}))},sendMessage:async(_profile:unknown,_room:unknown,body:string,files:unknown[])=>{sentFiles.push(files);sent.push(body);if(options.sendFails)throw new Error('network timeout')}}},
     '@/lib/upwork/types':{MESSAGE_MAX_LENGTH:10240,UpworkPolicyError:class extends Error{}},
     '@/lib/approval':{canApproveTeamMemberReply}, '@/lib/draft-review':{prepareDraftReview},
   }
   runInNewContext(compiled,{exports,require:(id:string)=>{if(!(id in mocks))throw new Error(`Unexpected import ${id}`);return mocks[id]},Date})
-  return {draft,sent,audits,attribution,approveDraft:exports.approveDraft,declineDraft:exports.declineDraft,withdrawDraft:exports.withdrawDraft}
+  return {draft,sent,uploads,sentFiles,audits,attribution,approveDraft:exports.approveDraft,declineDraft:exports.declineDraft,withdrawDraft:exports.withdrawDraft}
 }
 
 test('approval sends edited text, preserves original, audits both and hashes the sent text',async()=>{
@@ -97,4 +103,28 @@ test('uncertain delivery and post-send save failure stay locked against duplicat
     assert.equal(h.sent.length,1);assert.ok(h.draft.decided_at)
     assert.ok((await h.declineDraft('draft')).error)
   }
+})
+
+const files = validateDraftFiles([{name:'proof.txt',type:'text/plain',size:5,base64:Buffer.from('hello').toString('base64')}])
+test('approval verifies stored files and sends only the fully uploaded batch',async()=>{
+ const h=setup({files});assert.equal(h.uploads.length,0)
+ assert.equal((await h.approveDraft('draft')).ok,true)
+ assert.equal(h.uploads.length,1);assert.equal((h.sentFiles[0] as unknown[]).length,1)
+ assert.equal((h.draft.attachments as unknown[]).length,1)
+})
+test('missing files, upload failure and partial upload never send text without files',async()=>{
+ for(const option of [{missingFile:true},{uploadFails:true},{partialUpload:true}]) {
+  const h=setup({files,...option});assert.ok((await h.approveDraft('draft')).error)
+  assert.equal(h.sent.length,0);assert.equal(h.draft.decided_at,null)
+ }
+})
+test('other reviewer and lost room access cannot upload; concurrent approvals upload once',async()=>{
+ for(const option of [{userId:'other'},{canSend:false}]) {
+  const h=setup({files,...option});assert.ok((await h.approveDraft('draft')).error);assert.equal(h.uploads.length,0)
+ }
+ const h=setup({files});await Promise.all([h.approveDraft('draft'),h.approveDraft('draft')]);assert.equal(h.uploads.length,1)
+})
+test('uncertain file delivery remains locked without a second upload',async()=>{
+ const h=setup({files,sendFails:true});assert.equal((await h.approveDraft('draft')).locked,true)
+ await h.approveDraft('draft');assert.equal(h.uploads.length,1);assert.equal(h.sent.length,1)
 })

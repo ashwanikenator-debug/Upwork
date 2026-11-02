@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 
 import { withdrawDraft } from '@/app/inbox/draft-actions'
 import { ApprovalCard } from '@/components/approval-card'
+import { DraftAttachmentList } from '@/components/draft-attachment-list'
 import { MessageText } from '@/components/message-text'
 import type { OutboundDraft } from '@/lib/database.types'
 
@@ -42,7 +43,7 @@ export function PendingDrafts({
         const mineToWithdraw = draft.author_id === currentUserId
 
         if (mineToApprove) return <ApprovalCard key={draft.id} draftId={draft.id} body={draft.body}
-          note={draft.note} error={draft.error} sending={Boolean(draft.decided_at)} createdAt={draft.created_at}
+          note={draft.note} attachments={draft.attachments} error={draft.error} sending={Boolean(draft.decided_at)} createdAt={draft.created_at}
           authorName={memberNames[draft.author_id] ?? 'a teammate'} roomName="Reply awaiting your approval"
           roomTopic={null} roomHref={`/inbox/${draft.room_id}`} />
 
@@ -61,6 +62,7 @@ export function PendingDrafts({
 
             <p className="mt-1 whitespace-pre-wrap text-sm"><MessageText body={draft.body} /></p>
 
+            <DraftAttachmentList draftId={draft.id} files={draft.attachments ?? []} />
             {draft.note && (
               <p className="mt-1 text-[11px] text-soft">Note: {draft.note}</p>
             )}

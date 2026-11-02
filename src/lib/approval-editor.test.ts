@@ -18,6 +18,7 @@ function editor(fail = false, body = 'Original draft') {
     'react':{useEffect(){},useState(initial:unknown){const i=cursor++;if(i>=state.length)state[i]=initial;return [state[i],(value:unknown)=>{state[i]=value}]},useTransition(){return [false,(callback:()=>Promise<void>)=>{transition=callback()}]}},
     'next/link':{default:'a'},'@/lib/format':{formatDateTime:()=>''},'@/lib/upwork/types':{MESSAGE_MAX_LENGTH:10240},
     '@/app/inbox/draft-actions':{approveDraft:async(...args:unknown[])=>{sent.push(args);return fail?{error:'Test failure'}:{ok:true}},declineDraft:async()=>({ok:true})},
+    '@/components/draft-attachment-list':{DraftAttachmentList:'draft-attachments'},
     '@/components/message-editor':{MessageEditor:'message-editor'}, '@/components/message-text':{MessageText:'message-text'},
   }
   runInNewContext(code,{exports,require:(id:string)=>mocks[id]})

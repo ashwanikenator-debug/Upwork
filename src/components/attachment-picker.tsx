@@ -111,7 +111,7 @@ export function useAttachments() {
   return { files, add, remove, clear, error, setError }
 }
 
-export function AttachButton({ onPick }: { onPick: (files: FileList | null) => void }) {
+export function AttachButton({ onPick, disabled = false }: { onPick: (files: FileList | null) => void; disabled?: boolean }) {
   const input = useRef<HTMLInputElement>(null)
 
   return (
@@ -119,6 +119,7 @@ export function AttachButton({ onPick }: { onPick: (files: FileList | null) => v
       <input
         ref={input}
         type="file"
+        disabled={disabled}
         multiple
         className="hidden"
         onChange={(e) => {
@@ -129,6 +130,7 @@ export function AttachButton({ onPick }: { onPick: (files: FileList | null) => v
       />
       <button
         type="button"
+        disabled={disabled}
         onClick={() => input.current?.click()}
         title="Attach a file"
         aria-label="Attach a file"

@@ -261,6 +261,7 @@ export type ReplyMiss = {
 export type OutboundDraftStatus = 'pending' | 'approved' | 'declined' | 'withdrawn'
 
 export type OutboundDraft = {
+  attachments?: import('./draft-attachments').DraftAttachment[]
   id: string
   room_id: string
   author_id: string
@@ -609,6 +610,7 @@ export type Database = {
         Partial<OutboundDraft> &
           Pick<OutboundDraft, 'room_id' | 'author_id' | 'owner_id' | 'body'>
       >
+      outbound_draft_files: Table<import('./draft-attachments').StoredDraftFile & {draft_id:string}>
       sent_messages: Table<
         SentMessage,
         Partial<SentMessage> & Pick<SentMessage, 'room_id' | 'author_id' | 'body_sha'>
@@ -634,6 +636,8 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      can_see_target: {Args:{p_type:'room'|'job';p_id:string};Returns:boolean}
+      store_draft_with_files: {Args:{p_id:string;p_actor:string;p_room:string;p_owner:string;p_body:string;p_note:string|null;p_files:import('./draft-attachments').StoredDraftFile[]};Returns:string}
       can_manage_profile_keywords: {Args:{p_profile:string};Returns:boolean}
       claim_bidding_profile_content: {Args:{p_profile:string};Returns:boolean}
       can_view_bidding_profile_content: {Args:{p_profile:string};Returns:boolean}

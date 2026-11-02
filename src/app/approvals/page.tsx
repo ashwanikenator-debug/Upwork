@@ -62,6 +62,7 @@ export default async function ApprovalsPage() {
                 key={draft.id}
                 draftId={draft.id}
                 body={draft.body}
+                attachments={draft.attachments}
                 note={draft.note}
                 error={draft.error}
                 sending={Boolean(draft.decided_at)}

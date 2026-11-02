@@ -1,12 +1,15 @@
 'use server'
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 import { revalidatePath } from 'next/cache'
 
 import { requireInboxCapability, requireInboxUser } from '@/lib/auth'
 import { logActivity } from '@/lib/activity'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import { validateDraftFiles, verifyStoredDraftFiles } from '@/lib/draft-attachments'
+import type { PendingUpload, UploadedFile } from '@/lib/upwork/types'
 import { countedWaitSeconds, waitLevel } from '@/lib/wait'
 import { loadProfile, resolveReplyProfile } from '@/lib/upwork/profiles'
 import { mcpTransport } from '@/lib/upwork/transport-mcp'
@@ -33,6 +36,8 @@ export async function createDraft(input: {
   ownerId: string
   body: string
   note?: string
+  requestId?: string
+  files?: PendingUpload[]
 }) {
   const user = await requireInboxCapability('inbox:draft')
 
@@ -40,7 +45,7 @@ export async function createDraft(input: {
     return { error: 'Your role sends replies directly; approval drafts are only for team members.' }
   }
 
-  const body = input.body.trim()
+  const body = typeof input.body === 'string' ? input.body.trim() : ''
   if (!body) return { error: 'Nothing to send' }
   if (body.length > MESSAGE_MAX_LENGTH) {
     return {
@@ -49,6 +54,14 @@ export async function createDraft(input: {
   }
 
   const supabase = createAdminClient()
+  const viewer = await createClient()
+  const { data: canSee, error: accessError } = await viewer.rpc('can_see_target', { p_type: 'room', p_id: input.roomId })
+  if (accessError || !canSee) return { error: 'You no longer have access to this conversation.' }
+  const requestId = input.requestId ?? randomUUID()
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) return { error: 'Invalid draft request. Refresh and try again.' }
+  let files
+  try { files = validateDraftFiles(input.files ?? []) }
+  catch (err) { return { error: friendly(err) } }
 
   const { data: approver } = await supabase
     .from('app_users')
@@ -75,12 +88,9 @@ export async function createDraft(input: {
     }
   }
 
-  const { error } = await supabase.from('outbound_drafts').insert({
-    room_id: input.roomId,
-    author_id: user.id,
-    owner_id: input.ownerId,
-    body,
-    note: input.note?.trim() || null,
+  const { error } = await supabase.rpc('store_draft_with_files', {
+    p_id: requestId, p_actor: user.id, p_room: input.roomId, p_owner: input.ownerId,
+    p_body: body, p_note: input.note?.trim() || null, p_files: files,
   })
 
   if (error) return { error: error.message }
@@ -143,12 +153,20 @@ export async function approveDraft(draftId: string, editedBody?: string, expecte
     const { error: auditError } = await supabase.from('activity_log').insert({
       actor_id: user.id, action: 'draft.reviewed', target_type: 'room', target_id: draft.room_id,
       payload: { draftId, writtenBy: draft.author_id, reviewedBy: user.id, edited: review.edited,
-        originalBody: draft.body, reviewedBody: review.body }, succeeded: true,
+        originalBody: draft.body, reviewedBody: review.body, attachments: draft.attachments ?? [] }, succeeded: true,
     })
     if (auditError) throw new Error('Could not save the review history. Nothing was sent; please try again.')
 
+    let uploaded: UploadedFile[] = []
+    if (draft.attachments?.length) {
+      const { data: rows, error: filesError } = await supabase.from('outbound_draft_files').select('*').eq('draft_id', draftId)
+      if (filesError || !rows) throw new Error('Could not load draft attachments. Nothing was sent; please try again.')
+      const files = verifyStoredDraftFiles(draft.attachments, rows)
+      uploaded = await mcpTransport.uploadAttachments(profile, draft.room_id, files)
+      if (uploaded.length !== files.length) throw new Error('Some attachments did not upload. Nothing was sent; please try again.')
+    }
     sendAttempted = true
-    await mcpTransport.sendMessage(profile, draft.room_id, review.body)
+    await mcpTransport.sendMessage(profile, draft.room_id, review.body, uploaded)
     delivered = true
 
     const { data: saved, error: saveError } = await supabase

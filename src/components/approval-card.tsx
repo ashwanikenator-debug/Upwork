@@ -8,6 +8,8 @@ import { formatDateTime } from '@/lib/format'
 import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
 import { MessageEditor } from '@/components/message-editor'
 import { MessageText } from '@/components/message-text'
+import { DraftAttachmentList } from '@/components/draft-attachment-list'
+import type { DraftAttachment } from '@/lib/draft-attachments'
 
 export function ApprovalCard({
   draftId,
@@ -20,6 +22,7 @@ export function ApprovalCard({
   roomTopic,
   roomHref,
   sending = false,
+  attachments = [],
 }: {
   draftId: string
   body: string
@@ -31,6 +34,7 @@ export function ApprovalCard({
   roomTopic: string | null
   roomHref: string
   sending?: boolean
+  attachments?: DraftAttachment[]
 }) {
   const [editing, setEditing] = useState(false)
   const [reviewBody, setReviewBody] = useState(body)
@@ -122,6 +126,7 @@ export function ApprovalCard({
 
       {(sending || locked) && <p role="status" className="mt-2 text-sm text-warn">Sending or awaiting delivery verification. Check the conversation; do not send a duplicate.</p>}
 
+      <DraftAttachmentList draftId={draftId} files={attachments} />
       {note && (
         <p className="mt-2 text-xs text-soft">
           <span className="font-medium">Note from {authorName}:</span> {note}
