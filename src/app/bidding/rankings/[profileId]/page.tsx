@@ -35,7 +35,7 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
  const ids=(observations.data??[]).map(r=>r.run_id)
  for(let offset=0;offset<ids.length;offset+=40){const batch=await admin.from('bidding_ranking_runs').select('*').in('id',ids.slice(offset,offset+40));if(batch.error)failed=true;else runs.push(...(batch.data??[]))}
  runs.sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))
- const account=user.role!=='owner'?profileId:reference&&z.uuid().safeParse(reference).success?reference:runs[0]?.reference_profile_id??profileId
+ const account=user.role!=='owner'?profileId:reference&&z.uuid().safeParse(reference).success?reference:profileId
  const batch=await db.from('bidding_visibility_batches').select('*').eq('profile_id',profileId).order('created_at',{ascending:false}).limit(1).maybeSingle()
  const benchmarks=await db.from('bidding_benchmarks').select('*').eq('profile_id',account).order('created_at',{ascending:false}).limit(100)
  const queue=batch.data?await db.from('bidding_visibility_jobs').select('*').eq('batch_id',batch.data.id):{data:[],error:null}
