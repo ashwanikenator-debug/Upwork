@@ -8,7 +8,8 @@ import {createClient} from '@/lib/supabase/server'
 import {pagedRead} from '@/lib/paged-read'
 import type {RankingResult} from '@/lib/keyword-rankings'
 
-export default async function RankingsPage(){
+export default async function RankingsPage({searchParams}:{searchParams:Promise<{reference?:string}>}){
+ const {reference}=await searchParams
  const user=await requireUser({allowBidding:true})
  if(user.role!=='owner')redirect('/bidding')
  const db=await createClient()
@@ -23,7 +24,7 @@ export default async function RankingsPage(){
  }
  return <AppShell user={user} area="bidding" wide>
   <PageHead title="Profile visibility" meta="Management view · Upwork keyword positions and job demand"/>
-  {options.error||keywords.error||runs.error||targets.error||results.error||!options.data?<Notice tone="stop">Could not load visibility metrics. <Link href="/bidding/rankings" className="underline">Retry</Link></Notice>:<KeywordDashboard profiles={options.data.profiles} keywords={(keywords.data??[]).filter(k=>(k.active&&k.is_default)||targets.data?.some(t=>t.keyword_id===k.id))} targets={targets.data??[]} runs={runs.data??[]} results={results.data??[]}/>}
+  {options.error||keywords.error||runs.error||targets.error||results.error||!options.data?<Notice tone="stop">Could not load visibility metrics. <Link href="/bidding/rankings" className="underline">Retry</Link></Notice>:<KeywordDashboard initialReference={reference} profiles={options.data.profiles} keywords={(keywords.data??[]).filter(k=>(k.active&&k.is_default)||targets.data?.some(t=>t.keyword_id===k.id))} targets={targets.data??[]} runs={runs.data??[]} results={results.data??[]}/>}
   <Panel title="Client feedback to review" hint="Management watch threshold: recorded ratings below 4.5 / 5" className="mt-5">
    {feedback.error?<Notice tone="stop">Could not load recorded feedback. Refresh to retry.</Notice>:feedback.data?.length?<ul className="space-y-3 text-sm">{feedback.data.map(f=><li key={f.id} className="flex flex-wrap justify-between gap-2 border-b border-line pb-3"><span><strong>{options.data?.profiles.find(p=>p.id===f.profile_id)?.label??'Profile'}</strong> · {f.contract_title}</span><Link className="text-warn underline" href={`/performance/${f.profile_id}`}>{f.rating} / 5 · Review feedback</Link></li>)}</ul>:<p className="text-sm text-soft">No ratings below the watch threshold are recorded here. This does not confirm that all Upwork feedback is positive.</p>}
    <p className="mt-3 text-xs leading-5 text-soft">These are staff-recorded reviews. Full automatic client-feedback monitoring is not connected: the available Upwork profile history is a limited sample. <Link href="/performance" className="underline">Open profile performance</Link> to record and review client feedback.</p>

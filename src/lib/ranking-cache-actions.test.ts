@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+import ts from 'typescript'
+import {z} from 'zod'
+const code=ts.transpileModule(readFileSync(new URL('../app/bidding/rankings/actions.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+const profile='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',keyword='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+for(const status of ['complete','partial'])test(`cached ${status} ranking action never loads OAuth or calls Upwork`,async()=>{
+ let externalCalls=0
+ const client={rpc:async(name:string)=>({data:name==='bidding_tracker_options'?{profiles:[{id:profile,connected:true}]}:'saved-run',error:null}),from:()=>({select(){return this},eq(){return this},single:async()=>({data:{query:'SEO Expert'},error:null})})}
+ const admin={from:()=>({select(){return this},eq(){return this},single:async()=>({data:{status,finished_at:'2026-11-02T00:00:00Z'},error:null})})}
+ const forbidden=async()=>{externalCalls++;throw Error('Unexpected external work')}
+ const modules:Record<string,unknown>={'zod':{z},'next/cache':{revalidatePath:()=>{}},'@/lib/auth':{requireUser:async()=>({id:'owner',role:'owner'})},'@/lib/supabase/server':{createClient:async()=>client},'@/lib/supabase/admin':{createAdminClient:()=>admin},'@/lib/upwork/profiles':{loadProfile:forbidden},'@/lib/upwork/mcp-client':{callTool:forbidden},'@/lib/profile-benchmark-store':{queueTopFive:forbidden},'@/lib/keyword-rankings':{}}
+ const exports={} as {checkKeyword:(input:unknown)=>Promise<{ok?:boolean;note?:string}>}
+ runInNewContext(code,{exports,require:(name:string)=>modules[name],AbortSignal,setTimeout})
+ const result=await exports.checkKeyword({keywordId:keyword,referenceId:profile,kind:'ranking'})
+ assert.equal(result.ok,true);assert.match(result.note!,/No new Upwork search/);assert.equal(externalCalls,0)
+})

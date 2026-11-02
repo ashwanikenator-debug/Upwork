@@ -48,7 +48,12 @@ export async function checkKeyword(input:{keywordId:string;referenceId:string;ki
  const claimed=await db.rpc('start_bidding_ranking',{p_keyword:keywordId,p_reference:referenceId,p_kind:kind})
  if(claimed.error||!claimed.data)return{error:claimed.error?.code==='55000'?claimed.error.message:'Could not start this check. Refresh and try again.'}
  const runId=claimed.data,admin=createAdminClient()
- const run=await db.from('bidding_ranking_runs').select('*').eq('id',runId).single()
+ const run=await admin.from('bidding_ranking_runs').select('*').eq('id',runId).single()
+ if(run.error||!run.data)return{error:'Could not load saved check status. Refresh before trying again.'}
+ if(kind==='ranking'&&run.data.status!=='running'){
+  revalidatePath('/bidding/rankings');revalidatePath(`/bidding/rankings/${referenceId}`)
+  return{ok:true,note:'Using saved rankings from the last 7 days. No new Upwork search was made. Use Fetch latest content & rankings if you need a fresh check.'}
+ }
  const rows:SearchResult[]=[],jobs:DemandJob[]=[],seen=new Set<string>()
  let complete=false,message:string|null=null,checked=0
  try{

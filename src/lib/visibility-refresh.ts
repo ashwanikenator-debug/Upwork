@@ -7,7 +7,7 @@ import {parseProfileContent} from '@/lib/profile-content-audit'
 import {parseRankingPage,rankProfiles,type SearchResult} from '@/lib/keyword-rankings'
 
 export type VisibilityJob={id:string;profileId:string;ownerId:string;keywordId:string|null;runId:string|null;query:string|null;benchmarkKey?:string|null;benchmarkRunId?:string|null;profiles:{id:string;profileUrl?:string|null}[]}
-export type VisibilityBatch={id:string;profile_id:string;requested_by:string|null;cycle:string|null;created_at:string;priority_at?:string|null}
+export type VisibilityBatch={id:string;profile_id:string;requested_by:string|null;cycle:string|null;created_at:string;priority_at?:string|null;force_refresh?:boolean}
 export type VisibilityQueueJob={id:string;batch_id:string;keyword_id:string|null;benchmark_key?:string|null;benchmark_run_id?:string|null;status:string;started_at:string|null;finished_at:string|null;error:string|null}
 
 export function nextWeeklyRefresh(now=new Date()){

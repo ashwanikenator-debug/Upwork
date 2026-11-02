@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {profileKey,parseRankingPage,rankProfiles,positionChange,parseDemandPage,countDemand} from './keyword-rankings.ts'
+import {savedRankingReference,profileKey,parseRankingPage,rankProfiles,positionChange,parseDemandPage,countDemand} from './keyword-rankings.ts'
 test('organic positions exclude paid placements, same profile can appear in both',()=>{
  const results=rankProfiles([{id:'a',profileUrl:'https://www.upwork.com/freelancers/~abc'},{id:'b',profileUrl:'https://www.upwork.com/freelancers/~missing'},{id:'c',profileUrl:null}],[{profile_key:'~abc',boosted:true},{profile_key:'~other',boosted:false},{profile_key:'~abc',boosted:false}],true)
  assert.equal(results[0].organic_position,2);assert.equal(results[0].result_position,3);assert.equal(results[0].boosted_position,1)
@@ -46,4 +46,14 @@ test('overview retains complete observations after failed or partial attempts; u
  const empty=profileKeywordVisibility('profile','ref',keywords,[],[])
  assert.equal(empty.observedCount,0)
  assert.equal(empty.lastObservedAt,null)
+})
+
+
+test('saved ranking account is stable when background run order changes',()=>{
+ const profiles=[{id:'b',label:'B profile',connected:true},{id:'a',label:'A profile',connected:true},{id:'old',label:'Old',connected:false}]
+ assert.equal(savedRankingReference(profiles),'a')
+ assert.equal(savedRankingReference([...profiles].reverse()),'a')
+ assert.equal(savedRankingReference(profiles,'b'),'b')
+ assert.equal(savedRankingReference(profiles,'old'),'a')
+ assert.equal(savedRankingReference([]),'')
 })

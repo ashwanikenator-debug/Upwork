@@ -31,3 +31,12 @@ Each profile-keyword selection stores its own `priority` (`primary` or `secondar
 The profile review labels Primary (main services) and Secondary (supporting services) and sorts Primary first. The top-five comparison lets reviewers choose a competitor, see both saved titles immediately, and expand all available sections side by side. Advice prioritizes the profile's chosen Primary services, differentiates unavailable content from phrase absence, and asks for relevant work evidence. Secondary phrases are not all recommended for the title. Repetition does not improve the review action or establish a ranking cause. Selecting a competitor or changing priority uses saved CRM data and does not request an Upwork search.
 
 Individual comparison title cards and expanded table headers show both observed organic ranks. Your rank is joined to the exact benchmark search run, never a newer/different keyword or reference account. Partial absence remains unknown; checked timestamps, content snapshot dates and competitor seven-day reuse date are visible. This display uses the existing saved observations and cache, with no extra fetch or schedule change.
+
+
+### Seven-day ranking reuse
+
+Migration 0084 reuses a finished complete/partial ranking run with verified checked results for the exact keyword and reference account for seven days. The default check action returns the saved run before loading OAuth or calling Upwork. Scheduled worker jobs mark cache hits complete without fetching or creating another run. Failed/empty searches are not accepted as cached observations; prior successful data remains stored. Job-demand checks are unchanged.
+
+`Fetch latest content & rankings` marks its batch `force_refresh=true`, explicitly bypassing ranking freshness while retaining the existing running-job exclusion, cooldown, daily/hourly budgets and pending-request deduplication. Ordinary checks, page refresh, changing Primary/Secondary focus and comparison navigation do not bypass this cache. The existing seven-day competitor-content cache is unchanged.
+
+Dashboard reference-account selection is URL-backed and defaults deterministically to a connected account rather than the account of the most recently finished background run. Detail-page Back links preserve that reference. Ranking rows show their original checked date and reuse date; data is not deleted at expiry. Weekly tasks may queue before the reuse date and skip still-valid observations.

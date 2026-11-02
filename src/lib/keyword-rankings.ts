@@ -51,3 +51,9 @@ export function countDemand(jobs:DemandJob[],start:string,end:string){
  const from=Date.parse(start),to=Date.parse(end)
  return new Set(jobs.filter(j=>j.publishedAt>=from&&j.publishedAt<to).map(j=>j.id)).size
 }
+
+/** Background work must never silently change the account used to view saved ranks. */
+export function savedRankingReference(profiles:{id:string;connected:boolean;label:string}[],requested?:string){
+ const connected=profiles.filter(p=>p.connected)
+ return connected.find(p=>p.id===requested)?.id??[...connected].sort((a,b)=>a.label.localeCompare(b.label)||a.id.localeCompare(b.id))[0]?.id??''
+}
