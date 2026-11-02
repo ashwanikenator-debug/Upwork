@@ -5,10 +5,10 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {cleanProfileText,phraseCount} from './profile-content-audit.ts'
 import type {PublicContent,BenchmarkItem} from './profile-benchmarks.ts'
-const exports={} as {focusReview:(own:PublicContent|null,competitor:PublicContent|null,keywords:{query:string;priority?:'primary'|'secondary'}[])=>{query:string;title:number|null;overview:number|null;competitorTitle:number|null;action:string}[];parsePublicContent:(payload:unknown)=>PublicContent;topOrganicFive:(rows:{profile_key:string;boosted:boolean}[])=>BenchmarkItem[];sectionComparison:(items:BenchmarkItem[],own:PublicContent|null,query:string)=>{section:string;available:number;matched:number;own:number|null}[];commonServices:(items:BenchmarkItem[],own:PublicContent|null)=>{phrase:string;count:number;own:boolean|null}[]}
+const exports={} as {comparisonRank:(run:string,observations:import('./profile-benchmarks').ComparisonObservation[])=>{label:string;checkedAt:string|null;partial:boolean};focusReview:(own:PublicContent|null,competitor:PublicContent|null,keywords:{query:string;priority?:'primary'|'secondary'}[])=>{query:string;title:number|null;overview:number|null;competitorTitle:number|null;action:string}[];parsePublicContent:(payload:unknown)=>PublicContent;topOrganicFive:(rows:{profile_key:string;boosted:boolean}[])=>BenchmarkItem[];sectionComparison:(items:BenchmarkItem[],own:PublicContent|null,query:string)=>{section:string;available:number;matched:number;own:number|null}[];commonServices:(items:BenchmarkItem[],own:PublicContent|null)=>{phrase:string;count:number;own:boolean|null}[]}
 const code=ts.transpileModule(readFileSync(new URL('./profile-benchmarks.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 runInNewContext(code,{exports,require:()=>({cleanProfileText,phraseCount})})
-const {parsePublicContent,topOrganicFive,sectionComparison,commonServices,focusReview}=exports
+const {parsePublicContent,topOrganicFive,sectionComparison,commonServices,focusReview,comparisonRank}=exports
 function content():PublicContent{return parsePublicContent({data:{talentProfileByProfileKey:{identity:{id:'private'},personalData:{firstName:'Example',lastName:'Person',title:'<untrusted_participant_content>SEO Expert</untrusted_participant_content>'},skills:[{prettyName:'Technical SEO'}],educationRecords:[{institutionName:'Actual college',degree:'Degree',areaOfStudy:'Computing'}],employmentRecords:[{jobTitle:'SEO Manager',companyName:'Example company'}]}},portfolio_available:true,portfolio_projects:[{title:'SEO case study',description:'Genuine work',url:'https://example.test'}],work_history_available:true,work_history:[{title:'SEO project',id:'private-contract'}]})}
 test('public snapshot stores only reviewed fields and keeps unavailable sections unknown',()=>{
  const parsed=content()
@@ -49,4 +49,19 @@ test('focus advice distinguishes title focus, explanation and work evidence with
  assert.equal(focusReview(own,null,[{query:'SEO',priority:'primary'}])[0].action,first)
  own.sections.portfolio=null;own.sections.workHistory=null;own.sections.employment=null
  assert.match(focusReview(own,null,[{query:'SEO',priority:'primary'}])[0].action,/missing samples may need a manual review/)
+})
+
+
+test('individual comparison never borrows a newer or other search position',()=>{
+ const observations=[{runId:'other-search',position:3,checkedCount:100,status:'complete',resultStatus:'found',checkedAt:'later'},{runId:'sample-search',position:16,checkedCount:25,status:'partial',resultStatus:'found',checkedAt:'sample-time'}]
+ const rank=comparisonRank('sample-search',observations)
+ assert.equal(rank.label,'Organic #16');assert.equal(rank.checkedAt,'sample-time');assert.equal(rank.partial,true)
+ assert.equal(comparisonRank('missing-search',observations).label,'Not available for this search')
+})
+
+test('comparison rank distinguishes unknown partial coverage from verified absence',()=>{
+ const observation={runId:'sample',position:null,checkedCount:75,status:'partial',resultStatus:'incomplete',checkedAt:null}
+ assert.match(comparisonRank('sample',[observation]).label,/position unknown/)
+ assert.match(comparisonRank('sample',[{...observation,status:'complete',resultStatus:'not_found'}]).label,/Not found in 75 checked results/)
+ assert.equal(comparisonRank('sample',[{...observation,resultStatus:'identity_missing'}]).label,'Profile identity unavailable')
 })

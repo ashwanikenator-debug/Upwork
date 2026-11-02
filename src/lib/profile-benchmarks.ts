@@ -5,6 +5,14 @@ export type AuditSection=keyof typeof AUDIT_SECTIONS
 export type PublicContent={capturedAt?:string;name:string|null;sections:Record<AuditSection,string|null>}
 export type BenchmarkItem={key:string;position:number;status:'pending'|'complete'|'failed';content:PublicContent|null;fetchedAt:string|null;error?:string}
 export type Benchmark={run_id:string;profile_id:string;keyword_id:string;items:BenchmarkItem[];status:string;created_at:string}
+export type ComparisonObservation={runId:string;position:number|null;checkedCount:number;status:string;resultStatus:string;checkedAt:string|null}
+/** Only compare positions from the exact search that supplied the competitors. */
+export function comparisonRank(runId:string,observations:ComparisonObservation[]){
+ const observation=observations.find(o=>o.runId===runId)
+ if(!observation)return{label:'Not available for this search',checkedAt:null,partial:false}
+ const label=observation.position!==null?`Organic #${observation.position}`:observation.resultStatus==='identity_missing'?'Profile identity unavailable':observation.status==='complete'&&observation.resultStatus==='not_found'?`Not found in ${observation.checkedCount} checked results`:'Coverage incomplete — position unknown'
+ return{label,checkedAt:observation.checkedAt,partial:observation.status!=='complete'}
+}
 export type PublicSnapshot={profile_key:string;content:PublicContent|null;fetched_at:string|null;last_attempt_at:string|null;error:string|null}
 const record=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{}
 const listText=(v:unknown,fields:string[])=>Array.isArray(v)?v.slice(0,100).map(item=>{const row=record(item);return fields.map(field=>cleanProfileText(row[field])).filter(Boolean).join(' · ')}).filter(Boolean).join('\n').slice(0,30000)||null:null
