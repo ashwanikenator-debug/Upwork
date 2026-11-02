@@ -57,3 +57,16 @@ export function savedRankingReference(profiles:{id:string;connected:boolean;labe
  const connected=profiles.filter(p=>p.connected)
  return connected.find(p=>p.id===requested)?.id??[...connected].sort((a,b)=>a.label.localeCompare(b.label)||a.id.localeCompare(b.id))[0]?.id??''
 }
+
+/** One latest verified check per keyword/account; partial work still counts as checked. */
+export function keywordCheckSummary(keywords:{id:string}[],runs:RankingRun[],referenceId:string,now=Date.now()){
+ const ids=new Set(keywords.map(k=>k.id)),latest=new Map<string,RankingRun>()
+ for(const run of runs){
+  const time=run.finished_at?Date.parse(run.finished_at):NaN
+  if(run.kind!=='ranking'||run.reference_profile_id!==referenceId||!ids.has(run.keyword_id)||!['complete','partial'].includes(run.status)||run.checked_count<0||(run.status==='partial'&&run.checked_count===0)||!Number.isFinite(time)||time<=now-7*86400_000||time>now)continue
+  const previous=latest.get(run.keyword_id)
+  if(!previous||time>Date.parse(previous.finished_at!))latest.set(run.keyword_id,run)
+ }
+ const complete=[...latest.values()].filter(r=>r.status==='complete').length,partial=latest.size-complete
+ return{total:ids.size,checked:latest.size,complete,partial,unchecked:ids.size-latest.size}
+}

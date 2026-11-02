@@ -1,12 +1,12 @@
 'use client'
-import {useState,useTransition,useCallback,useRef} from 'react'
+import {useState,useTransition,useCallback,useRef,useMemo} from 'react'
 import {ProfileVisibilityOverview} from '@/components/profile-visibility-overview'
 import {ProfileKeywordPeek} from '@/components/profile-keyword-peek'
 import {useRouter} from 'next/navigation'
 import Link from 'next/link'
 import {buttonClass,inputClass,Notice,Panel} from '@/components/ui'
 import {checkKeyword} from '@/app/bidding/rankings/actions'
-import {savedRankingReference,positionChange,type RankingKeyword,type RankingRun,type RankingResult} from '@/lib/keyword-rankings'
+import {keywordCheckSummary,savedRankingReference,positionChange,type RankingKeyword,type RankingRun,type RankingResult} from '@/lib/keyword-rankings'
 import type {TrackerOptions} from '@/lib/bidding-tracker'
 import {formatDateTime,formatDate} from '@/lib/format'
 
@@ -26,10 +26,10 @@ export function KeywordDashboard({profiles,keywords,runs,results,targets,initial
  const closePeek=useCallback(()=>{setPeek(null);peekTrigger.current?.focus();peekTrigger.current=null},[])
  const peekProfile=profiles.find(p=>p.id===peek?.id)
  const name=(id:string)=>profiles.find(p=>p.id===id)?.label??'Search account'
- const scoped=runs.filter(r=>r.reference_profile_id===reference&&keywords.some(k=>k.id===r.keyword_id)),selected=scoped.filter(r=>r.keyword_id===keyword&&r.kind==='ranking')
+ const scoped=useMemo(()=>runs.filter(r=>r.reference_profile_id===reference&&keywords.some(k=>k.id===r.keyword_id)),[runs,reference,keywords]),selected=scoped.filter(r=>r.keyword_id===keyword&&r.kind==='ranking')
  const latest=selected[0],completed=selected.filter(r=>r.status==='complete'),current=completed[0]??selected.find(r=>r.status==='partial'),previous=current?.status==='complete'?completed[1]:undefined
  const result=(run:RankingRun|undefined,id:string)=>run?results.find(r=>r.run_id===run.id&&r.profile_id===id):undefined
- const visible=profiles.filter(p=>(p.label+' '+(p.username??'')).toLowerCase().includes(search.toLowerCase()))
+ const visible=useMemo(()=>profiles.filter(p=>(p.label+' '+(p.username??'')).toLowerCase().includes(search.toLowerCase())),[profiles,search])
  const drops=profiles.filter(p=>{if(!isTarget(p.id,keyword))return false;const c=result(current,p.id),old=result(previous,p.id);return c?.organic_position!=null&&old?.organic_position!=null&&c.organic_position>old.organic_position})
  const missing=profiles.filter(p=>isTarget(p.id,keyword)&&result(current,p.id)?.status==='not_found')
  const alerts=scoped.filter(r=>r.kind==='ranking'&&r.status==='complete').reduce<{profile:string;keyword:string;change:number;repeated:boolean}[]>((all,run,index,list)=>{
@@ -39,15 +39,15 @@ export function KeywordDashboard({profiles,keywords,runs,results,targets,initial
    if(a!=null&&b!=null&&a>b)all.push({profile:p.label,keyword:keywords.find(k=>k.id===run.keyword_id)?.query??'',change:a-b,repeated:c!=null&&b>c})
   }return all
  },[])
- const freshCount=rankingKeywords.filter(k=>scoped.some(r=>r.keyword_id===k.id&&r.kind==='ranking'&&r.status==='complete'&&Date.parse(r.finished_at!)>Date.now()-7*86400_000)).length
+ const checkSummary=keywordCheckSummary(rankingKeywords,scoped,reference)
  function check(kind:'ranking'|'demand',id=keyword){setError('');setNotice('');startTransition(async()=>{try{const r=await checkKeyword({keywordId:id,referenceId:reference,kind});if(r.error)setError(r.error);else setNotice(r.note??'Saved.');router.refresh()}catch{setError('The request was interrupted. Refresh saved results before trying again.')}})}
  return <div className="space-y-5">
   <div className="flex flex-wrap gap-2"><Link href="/bidding/tracker" className={buttonClass()}>Profiles &amp; records</Link><Link href="/bidding/reports" className={buttonClass()}>Bidding report</Link><button className={buttonClass()} onClick={()=>router.refresh()} disabled={pending}>Refresh saved results</button></div>
   <p className="text-sm text-soft">Each profile has its own target keywords. Open a profile to add, edit or remove keywords and check its rankings. Saved results are kept for 7 days for the same search account and keyword. Opening or refreshing this page does not run an Upwork search.</p>
-  <div className="grid gap-3 sm:grid-cols-3">{[['Profiles tracked',profiles.length],['Position drops',alerts.length],['Complete keyword checks · last 7 days',`${freshCount} / ${rankingKeywords.length}`]].map(([label,value])=><div key={label} className="rounded-xl border border-line bg-surface p-4"><div className="text-xs text-soft">{label}</div><div className="mt-2 text-2xl font-semibold">{value}</div></div>)}</div>
+  <div className="grid gap-3 sm:grid-cols-3">{[{label:'Profiles tracked',value:profiles.length,hint:'Profiles included in this report'},{label:'Position drops',value:alerts.length,hint:'Observed from comparable complete checks'},{label:'Keywords checked · last 7 days',value:`${checkSummary.checked} keywords`,hint:`${checkSummary.total} tracked · ${checkSummary.complete} complete · ${checkSummary.partial} partial · ${checkSummary.unchecked} not checked`}].map(({label,value,hint})=><div key={label} className="rounded-xl border border-line bg-surface p-4"><div className="text-xs text-soft">{label}</div><div className="mt-2 text-2xl font-semibold">{value}</div><p className="mt-2 text-xs text-soft">{hint}</p></div>)}</div>
   <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
-   <div className="flex flex-wrap items-end gap-4"><label className="min-w-0 flex-1 text-sm">Search account<select className={inputClass('mt-1')} value={reference} onChange={e=>setReference(e.target.value)} disabled={pending}><option value="">Choose a connected account</option>{profiles.filter(p=>p.connected).map(p=><option key={p.id} value={p.id}>{p.label}{p.username?` · ${p.username}`:''}</option>)}</select></label><div className="flex gap-1 rounded-lg bg-sunk p-1" aria-label="Metrics"><button className={buttonClass(tab==='ranking'?'primary':'quiet')} onClick={()=>setTab('ranking')} disabled={pending}>Profile rankings</button><button className={buttonClass(tab==='demand'?'primary':'quiet')} onClick={()=>setTab('demand')} disabled={pending}>Job demand</button></div></div>
-   <p className="mt-3 text-xs leading-5 text-soft">Observed using {name(reference)}. Results can vary by account, filters and time. Saved rankings are reused for 7 days for this keyword and search account. Weekly checks start Monday at 6 am India time; use Fetch latest on a profile to request a fresh check.</p>
+   <div className="flex flex-wrap items-end gap-4"><label className="min-w-0 flex-1 text-sm">Search rankings using this profile<select className={inputClass('mt-1')} value={reference} onChange={e=>setReference(e.target.value)} disabled={pending}><option value="">Choose a connected profile</option>{profiles.filter(p=>p.connected).map(p=><option key={p.id} value={p.id}>{p.label}{p.username?` · ${p.username}`:''}</option>)}</select></label><div className="flex gap-1 rounded-lg bg-sunk p-1" aria-label="Metrics"><button className={buttonClass(tab==='ranking'?'primary':'quiet')} onClick={()=>setTab('ranking')} disabled={pending}>Profile rankings</button><button className={buttonClass(tab==='demand'?'primary':'quiet')} onClick={()=>setTab('demand')} disabled={pending}>Job demand</button></div></div>
+   <p className="mt-3 text-xs leading-5 text-soft">Shows saved rankings for all tracked profiles, checked using {name(reference)}. Changing this selection does not run a new Upwork search. Rankings are reused for 7 days; use Fetch latest on a profile for a fresh check.</p>
   </div>
   {error&&<Notice tone="stop">{error}</Notice>}{notice&&<Notice>{notice}</Notice>}
   {pending&&<p role="status" className="text-sm text-soft">Checking Upwork… pages are paced to respect search limits. This may take about a minute.</p>}

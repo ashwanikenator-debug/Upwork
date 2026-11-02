@@ -11,9 +11,10 @@ import type {PublicContent} from '@/lib/profile-benchmarks'
 import {RankingKeywordManager} from '@/components/ranking-keyword-manager'
 import {ProfileContentControls} from '@/components/profile-content-controls'
 import {pagedRead} from '@/lib/paged-read'
+import {readIdBatches} from '@/lib/batched-read'
 import {nextWeeklyRefresh} from '@/lib/visibility-refresh'
 import {keywordPresence,cleanProfileText,phraseCount,contentCoverage} from '@/lib/profile-content-audit'
-import {profileKeywordVisibility,type RankingRun} from '@/lib/keyword-rankings'
+import {profileKeywordVisibility} from '@/lib/keyword-rankings'
 import {formatDateTime} from '@/lib/format'
 
 export default async function ProfileAuditPage({params,searchParams}:{params:Promise<{profileId:string}>;searchParams:Promise<{reference?:string}>}){
@@ -22,24 +23,28 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
  const db=await createClient(),access=await db.rpc('can_view_bidding_profile_content',{p_profile:profileId})
  if(access.error)return <AppShell user={user} area="bidding"><Notice tone="stop">Could not verify profile access. Please refresh and try again.</Notice></AppShell>
  if(!access.data)notFound()
- const manageAccess=await db.rpc('can_manage_profile_keywords',{p_profile:profileId})
+ const account=user.role!=='owner'?profileId:reference&&z.uuid().safeParse(reference).success?reference:profileId
+ // Authorization stays per request; only independent, authorized saved-data reads run together.
+ const admin=createAdminClient()
+ const [manageAccess,options,content,catalog,targets,batch,benchmarks,runRead]=await Promise.all([
+  db.rpc('can_manage_profile_keywords',{p_profile:profileId}),db.rpc('bidding_tracker_options',{}),db.from('bidding_profile_content').select('*').eq('profile_id',profileId).maybeSingle(),
+  pagedRead((from,to)=>db.from('bidding_ranking_keywords').select('*').order('created_at').order('id').range(from,to)),pagedRead((from,to)=>db.from('bidding_profile_keywords').select('*').eq('profile_id',profileId).order('keyword_id').range(from,to)),
+  db.from('bidding_visibility_batches').select('*').eq('profile_id',profileId).order('created_at',{ascending:false}).limit(1).maybeSingle(),db.from('bidding_benchmarks').select('*').eq('profile_id',account).order('created_at',{ascending:false}).limit(100),
+  admin.from('bidding_ranking_runs').select('*').eq('reference_profile_id',account).eq('kind','ranking').order('started_at',{ascending:false}).limit(600),
+ ])
  const canManageKeywords=!manageAccess.error&&manageAccess.data===true
- const [options,content,catalog,targets]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.from('bidding_profile_content').select('*').eq('profile_id',profileId).maybeSingle(),pagedRead((from,to)=>db.from('bidding_ranking_keywords').select('*').order('created_at').order('id').range(from,to)),pagedRead((from,to)=>db.from('bidding_profile_keywords').select('*').eq('profile_id',profileId).order('keyword_id').range(from,to))])
  const keywords={data:(catalog.data??[]).filter(k=>targets.data?.some(t=>t.keyword_id===k.id)).map(k=>({...k,priority:targets.data!.find(t=>t.keyword_id===k.id)!.priority})).sort((a,b)=>Number(b.priority==='primary')-Number(a.priority==='primary')||a.query.localeCompare(b.query)),error:catalog.error??targets.error}
  const profile=options.data?.profiles.find(p=>p.id===profileId)
  if(options.error||content.error||keywords.error)return <AppShell user={user} area="bidding"><Notice tone="stop">Could not load the saved profile review. Please refresh and try again.</Notice></AppShell>
  if(!profile)notFound()
- // The access gate above permits only this profile. Never return other profiles' results.
- const admin=createAdminClient(),observations=await admin.from('bidding_ranking_results').select('*').eq('profile_id',profileId).order('run_id').limit(2000)
- const runs:RankingRun[]=[];let failed=!!observations.error
- const ids=(observations.data??[]).map(r=>r.run_id)
- for(let offset=0;offset<ids.length;offset+=40){const batch=await admin.from('bidding_ranking_runs').select('*').in('id',ids.slice(offset,offset+40));if(batch.error)failed=true;else runs.push(...(batch.data??[]))}
- runs.sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))
- const account=user.role!=='owner'?profileId:reference&&z.uuid().safeParse(reference).success?reference:profileId
- const batch=await db.from('bidding_visibility_batches').select('*').eq('profile_id',profileId).order('created_at',{ascending:false}).limit(1).maybeSingle()
- const benchmarks=await db.from('bidding_benchmarks').select('*').eq('profile_id',account).order('created_at',{ascending:false}).limit(100)
+ // Never load another profile's observations through the service client.
+ const runs=runRead.data??[]
+ const [observations,queue]=await Promise.all([
+  readIdBatches(runs.map(r=>r.id),ids=>pagedRead((from,to)=>admin.from('bidding_ranking_results').select('*').eq('profile_id',profileId).in('run_id',ids).order('run_id').range(from,to))),
+  batch.data?db.from('bidding_visibility_jobs').select('*').eq('batch_id',batch.data.id):Promise.resolve({data:[],error:null}),
+ ])
+ const failed=!!runRead.error||!!observations.error
  const comparisonRunIds=new Set((benchmarks.data??[]).map(b=>b.run_id))
- const queue=batch.data?await db.from('bidding_visibility_jobs').select('*').eq('batch_id',batch.data.id):{data:[],error:null}
  const visibility=profileKeywordVisibility(profileId,account,keywords.data??[],runs,observations.data??[]),rawSaved=content.data,saved=rawSaved?{...rawSaved,title:cleanProfileText(rawSaved.title),description:cleanProfileText(rawSaved.description),skills:rawSaved.skills.map(cleanProfileText).filter((v):v is string=>!!v),employment_text:cleanProfileText(rawSaved.employment_text),portfolio_text:rawSaved.audit_sections?.sections.portfolio??rawSaved.portfolio_text}:null
  const rows=visibility.rows.map(row=>({...row,title:keywordPresence(saved?.title,row.keyword.query),description:keywordPresence(saved?.description,row.keyword.query),skills:keywordPresence(saved?.skills.join(' '),row.keyword.query),portfolio:keywordPresence(saved?.portfolio_text,row.keyword.query),employment:keywordPresence(saved?.employment_text,row.keyword.query)}))
  const coverage=contentCoverage([saved?.title,saved?.description,saved?.skills.join(' '),saved?.portfolio_text,saved?.employment_text],rows.map(r=>r.keyword.query))

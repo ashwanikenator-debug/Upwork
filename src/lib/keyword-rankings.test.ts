@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {savedRankingReference,profileKey,parseRankingPage,rankProfiles,positionChange,parseDemandPage,countDemand} from './keyword-rankings.ts'
+import {keywordCheckSummary,savedRankingReference,profileKey,parseRankingPage,rankProfiles,positionChange,parseDemandPage,countDemand} from './keyword-rankings.ts'
 test('organic positions exclude paid placements, same profile can appear in both',()=>{
  const results=rankProfiles([{id:'a',profileUrl:'https://www.upwork.com/freelancers/~abc'},{id:'b',profileUrl:'https://www.upwork.com/freelancers/~missing'},{id:'c',profileUrl:null}],[{profile_key:'~abc',boosted:true},{profile_key:'~other',boosted:false},{profile_key:'~abc',boosted:false}],true)
  assert.equal(results[0].organic_position,2);assert.equal(results[0].result_position,3);assert.equal(results[0].boosted_position,1)
@@ -56,4 +56,19 @@ test('saved ranking account is stable when background run order changes',()=>{
  assert.equal(savedRankingReference(profiles,'b'),'b')
  assert.equal(savedRankingReference(profiles,'old'),'a')
  assert.equal(savedRankingReference([]),'')
+})
+
+
+test('checked keyword summary includes partial observations once and retains them after a failure',()=>{
+ const now=Date.parse('2026-11-02T12:00:00Z')
+ const runs=[run('complete','seo','complete','ref','2026-11-01T10:00:00Z'),run('partial','local','partial','ref','2026-11-01T11:00:00Z'),run('older','local','partial','ref','2026-10-30T11:00:00Z'),run('failed','local','failed','ref','2026-11-02T10:00:00Z'),run('foreign','audit','complete','other','2026-11-01T10:00:00Z')]
+ const summary=keywordCheckSummary([...keywords,keywords[0]],runs,'ref',now)
+ assert.deepEqual(summary,{total:3,checked:2,complete:1,partial:1,unchecked:1})
+})
+
+test('checked summary respects the seven-day window and separates completed empty searches from failed attempts',()=>{
+ const now=Date.parse('2026-11-02T12:00:00Z')
+ const runs=[run('stale','seo','complete','ref','2026-10-26T12:00:00Z'),{...run('zero','local','complete','ref','2026-11-01T10:00:00Z'),checked_count:0},{...run('incomplete','audit','partial','ref','2026-11-01T10:00:00Z'),checked_count:0},run('running','audit','running','ref','2026-11-02T10:00:00Z'),{...run('demand','audit','complete','ref','2026-11-01T10:00:00Z'),kind:'demand' as const}]
+ assert.deepEqual(keywordCheckSummary(keywords,runs,'ref',now),{total:3,checked:1,complete:1,partial:0,unchecked:2})
+ assert.equal(keywordCheckSummary(keywords,[run('future','seo','complete','ref','2026-11-03T00:00:00Z')],'ref',now).checked,0)
 })
