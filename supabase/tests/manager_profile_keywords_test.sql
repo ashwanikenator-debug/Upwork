@@ -15,15 +15,16 @@ select public.assign_bidding_profile('aaaaaaaa-0000-0000-0000-000000000001','9a0
 set local role authenticated;
 set request.jwt.claim.sub='9a000000-0000-0000-0000-000000000001';
 select pg_temp.check('primary manager can manage targets',public.can_manage_profile_keywords('aaaaaaaa-0000-0000-0000-000000000001'),true);
-select public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000001','add',null,'Manager test keyword') as keyword_id \gset
+select public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000001','add',null,'Manager test keyword','primary') as keyword_id \gset
 select public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000001','edit',:'keyword_id','Manager edited keyword') as edited_id \gset
+select pg_temp.check('manager rename preserves Primary focus',(select priority from public.bidding_profile_keywords where profile_id='aaaaaaaa-0000-0000-0000-000000000001' and keyword_id=:'edited_id'),'primary'::text);
 select public.start_bidding_ranking(:'edited_id','aaaaaaaa-0000-0000-0000-000000000001','ranking') as run_id \gset
 select pg_temp.check('manager reads own check',(select count(*) from public.bidding_ranking_runs where id=:'run_id'),1::bigint);
 select pg_temp.check('no OAuth exposure',(select count(*) from public.upwork_profiles),0::bigint);
 select public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000001','delete',:'edited_id',null);
 select pg_temp.check('keyword history preserved',(select count(*) from public.bidding_ranking_runs where id=:'run_id'),1::bigint);
 do $$ begin
- perform public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000002','add',null,'Wrong team');
+ perform public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000002','add',null,'Wrong team','primary');
  raise exception 'FAIL other team changed';
 exception when insufficient_privilege then raise notice 'PASS other profile blocked'; end $$;
 do $$ begin
@@ -35,7 +36,7 @@ select pg_temp.check('handler manager cannot edit primary targets',public.can_ma
 set request.jwt.claim.sub='9a000000-0000-0000-0000-000000000003';
 select pg_temp.check('bidder remains read only',public.can_manage_profile_keywords('aaaaaaaa-0000-0000-0000-000000000001'),false);
 do $$ begin
- perform public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000001','add',null,'Bidder unauthorized');
+ perform public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000001','add',null,'Bidder unauthorized','primary');
  raise exception 'FAIL bidder changed targets';
 exception when insufficient_privilege then raise notice 'PASS bidder mutation blocked'; end $$;
 reset role;

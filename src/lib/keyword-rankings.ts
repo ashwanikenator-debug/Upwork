@@ -1,4 +1,4 @@
-export type RankingKeyword={id:string;query:string;active:boolean;created_at:string;is_default?:boolean}
+export type RankingKeyword={id:string;query:string;active:boolean;created_at:string;is_default?:boolean;priority?:'primary'|'secondary'}
 export type RankingRun={id:string;keyword_id:string;reference_profile_id:string;kind:'ranking'|'demand';started_at:string;finished_at:string|null;status:'running'|'complete'|'partial'|'failed';checked_count:number;organic_checked:number;error:string|null;window_start:string|null;window_end:string|null;job_count:number|null}
 export type RankingResult={run_id:string;profile_id:string;organic_position:number|null;result_position:number|null;boosted_position:number|null;status:'found'|'not_found'|'incomplete'|'identity_missing'}
 export type SearchResult={profile_key:string;boosted:boolean}

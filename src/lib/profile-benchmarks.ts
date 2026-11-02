@@ -39,3 +39,14 @@ export function commonServices(items:BenchmarkItem[],own:PublicContent|null){
  for(const item of available)for(const phrase of item.content!.sections.skills!.split('\n'))if(phrase.length>=2)names.set(phrase.toLocaleLowerCase('en-US'),phrase)
  return [...names.values()].map(phrase=>({phrase,count:available.filter(i=>(phraseCount(i.content!.sections.skills,phrase)??0)>0).length,available:available.length,own:own?Object.values(own.sections).some(v=>(phraseCount(v,phrase)??0)>0):null})).filter(r=>r.count>=3).sort((a,b)=>b.count-a.count||a.phrase.localeCompare(b.phrase)).slice(0,12)
 }
+
+/** Review advice is based on saved evidence, never a claimed ranking cause. */
+export function focusReview(own:PublicContent|null,competitor:PublicContent|null,keywords:{query:string;priority?:'primary'|'secondary'}[]){
+ return keywords.filter(k=>k.priority==='primary').map(k=>{
+  const title=phraseCount(own?.sections.title,k.query),overview=phraseCount(own?.sections.overview,k.query)
+  const competitorTitle=phraseCount(competitor?.sections.title,k.query)
+  const evidence=['portfolio','workHistory','employment'].some(section=>(phraseCount(own?.sections[section as AuditSection],k.query)??0)>0)
+  const action=title===null?'Fetch your title before reviewing this keyword.':!title?'Review a natural title mention for this main service. Keep only the most relevant services in the title.':overview===null?'Fetch your description to check how this service is explained.':!overview?'Explain this main service in the opening description, with genuine deliverables and examples.':!evidence?'Title and description cover this keyword. Review a relevant case study or work example; missing samples may need a manual review.':'Keep this focus: the keyword appears in your title, description and available work evidence.'
+  return{query:k.query,title,overview,competitorTitle,action:!title&&title!==null&&competitorTitle?`The competitor title includes this phrase. ${action}`:action}
+ })
+}

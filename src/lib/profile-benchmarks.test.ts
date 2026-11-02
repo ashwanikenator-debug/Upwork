@@ -5,10 +5,10 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {cleanProfileText,phraseCount} from './profile-content-audit.ts'
 import type {PublicContent,BenchmarkItem} from './profile-benchmarks.ts'
-const exports={} as {parsePublicContent:(payload:unknown)=>PublicContent;topOrganicFive:(rows:{profile_key:string;boosted:boolean}[])=>BenchmarkItem[];sectionComparison:(items:BenchmarkItem[],own:PublicContent|null,query:string)=>{section:string;available:number;matched:number;own:number|null}[];commonServices:(items:BenchmarkItem[],own:PublicContent|null)=>{phrase:string;count:number;own:boolean|null}[]}
+const exports={} as {focusReview:(own:PublicContent|null,competitor:PublicContent|null,keywords:{query:string;priority?:'primary'|'secondary'}[])=>{query:string;title:number|null;overview:number|null;competitorTitle:number|null;action:string}[];parsePublicContent:(payload:unknown)=>PublicContent;topOrganicFive:(rows:{profile_key:string;boosted:boolean}[])=>BenchmarkItem[];sectionComparison:(items:BenchmarkItem[],own:PublicContent|null,query:string)=>{section:string;available:number;matched:number;own:number|null}[];commonServices:(items:BenchmarkItem[],own:PublicContent|null)=>{phrase:string;count:number;own:boolean|null}[]}
 const code=ts.transpileModule(readFileSync(new URL('./profile-benchmarks.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 runInNewContext(code,{exports,require:()=>({cleanProfileText,phraseCount})})
-const {parsePublicContent,topOrganicFive,sectionComparison,commonServices}=exports
+const {parsePublicContent,topOrganicFive,sectionComparison,commonServices,focusReview}=exports
 function content():PublicContent{return parsePublicContent({data:{talentProfileByProfileKey:{identity:{id:'private'},personalData:{firstName:'Example',lastName:'Person',title:'<untrusted_participant_content>SEO Expert</untrusted_participant_content>'},skills:[{prettyName:'Technical SEO'}],educationRecords:[{institutionName:'Actual college',degree:'Degree',areaOfStudy:'Computing'}],employmentRecords:[{jobTitle:'SEO Manager',companyName:'Example company'}]}},portfolio_available:true,portfolio_projects:[{title:'SEO case study',description:'Genuine work',url:'https://example.test'}],work_history_available:true,work_history:[{title:'SEO project',id:'private-contract'}]})}
 test('public snapshot stores only reviewed fields and keeps unavailable sections unknown',()=>{
  const parsed=content()
@@ -29,4 +29,24 @@ test('comparison uses available denominators and never treats missing content as
  const cert=sectionComparison(items,content(),'SEO').find((r:{section:string})=>r.section==='certifications')
  assert.ok(cert);assert.equal(cert.available,0);assert.equal(cert.own,null)
  const shared=commonServices(items,content());assert.equal(shared[0].phrase,'Technical SEO');assert.equal(shared[0].count,3);assert.equal(shared[0].own,true)
+})
+
+
+test('focus advice uses only Primary choices and does not turn missing snapshots into keyword gaps',()=>{
+ const rows=focusReview(null,content(),[{query:'SEO',priority:'primary'},{query:'Technical SEO',priority:'secondary'}])
+ assert.equal(rows.length,1);assert.equal(rows[0].title,null);assert.equal(rows[0].competitorTitle,1)
+ assert.match(rows[0].action,/Fetch your title/)
+ assert.equal(focusReview(content(),content(),[{query:'SEO'}]).length,0)
+})
+
+test('focus advice distinguishes title focus, explanation and work evidence without rewarding repetition',()=>{
+ const own=content();own.sections.overview='SEO services';own.sections.title='Consultant'
+ assert.match(focusReview(own,content(),[{query:'SEO',priority:'primary'}])[0].action,/natural title mention/)
+ own.sections.title='SEO';own.sections.overview='Consulting'
+ assert.match(focusReview(own,null,[{query:'SEO',priority:'primary'}])[0].action,/opening description/)
+ own.sections.overview='SEO';const first=focusReview(own,null,[{query:'SEO',priority:'primary'}])[0].action
+ own.sections.title='SEO SEO SEO'
+ assert.equal(focusReview(own,null,[{query:'SEO',priority:'primary'}])[0].action,first)
+ own.sections.portfolio=null;own.sections.workHistory=null;own.sections.employment=null
+ assert.match(focusReview(own,null,[{query:'SEO',priority:'primary'}])[0].action,/missing samples may need a manual review/)
 })

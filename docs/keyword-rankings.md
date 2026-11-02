@@ -22,3 +22,10 @@ Checks are on demand. Daily monitoring must use the same controls and account, s
 - `src/lib/keyword-rankings.test.ts`: organic/paid distinction, bounded absence, missing identity, strict published-date windows and deduplication.
 - `supabase/tests/keyword_rankings_test.sql`: owner-only reads/checks, overlap/cooldown, server-only writes, inactive and anonymous exclusion.
 - Full isolated migration suite applies migrations twice.
+
+
+### Profile focus and individual comparison
+
+Each profile-keyword selection stores its own `priority` (`primary` or `secondary`). Existing and new targets default to Secondary until a manager/owner selects the main services. Add/Edit can select up to three Primary keywords per profile; the database RPC serializes writes and enforces the cap. Renaming retains priority unless explicitly changed, preserves the original shared search identity/history, and does not change another profile's selection. The same active-owner/current-bidding-manager gate applies; bidders retain read-only reviews.
+
+The profile review labels Primary (main services) and Secondary (supporting services) and sorts Primary first. The top-five comparison lets reviewers choose a competitor, see both saved titles immediately, and expand all available sections side by side. Advice prioritizes the profile's chosen Primary services, differentiates unavailable content from phrase absence, and asks for relevant work evidence. Secondary phrases are not all recommended for the title. Repetition does not improve the review action or establish a ranking cause. Selecting a competitor or changing priority uses saved CRM data and does not request an Upwork search.
