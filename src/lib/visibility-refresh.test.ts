@@ -6,11 +6,12 @@ import test from 'node:test'
 import {parseProfileContent} from './profile-content-audit.ts'
 import {parseRankingPage,rankProfiles} from './keyword-rankings.ts'
 const code=ts.transpileModule(readFileSync(new URL('./visibility-refresh.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
-function setup(kind:'content'|'ranking'|'none',fails=false){
+function setup(kind:'content'|'ranking'|'none'|'benchmark',fails=false,cached=false){
  const writes:{table:string;value:Record<string,unknown>}[]=[],calls:string[]=[],finishes:Record<string,unknown>[]=[]
- const job={id:'job',profileId:'profile',ownerId:'owner',keywordId:kind==='ranking'?'keyword':null,runId:kind==='ranking'?'run':null,query:'SEO',profiles:[{id:'profile',profileUrl:'https://www.upwork.com/freelancers/~abc'}]}
- const db={rpc:async(name:string,args:Record<string,unknown>)=>{if(name==='claim_visibility_job')return{data:kind==='none'?null:job};finishes.push(args);return{error:null}},from(table:string){const q={upsert:async(value:Record<string,unknown>)=>{writes.push({table,value});return{error:null}},update(value:Record<string,unknown>){writes.push({table,value});return q},eq(){return q},then(resolve:(v:unknown)=>unknown){return Promise.resolve({error:null}).then(resolve)}};return q}}
+ const job={id:'job',benchmarkKey:kind==='benchmark'?'~abc':null,benchmarkRunId:kind==='benchmark'?'benchmark':null,profileId:'profile',ownerId:'owner',keywordId:kind==='ranking'?'keyword':null,runId:kind==='ranking'?'run':null,query:'SEO',profiles:[{id:'profile',profileUrl:'https://www.upwork.com/freelancers/~abc'}]}
+ const db={rpc:async(name:string,args:Record<string,unknown>)=>{if(name==='claim_visibility_job')return{data:kind==='none'?null:job};finishes.push(args);return{error:null}},from(table:string){const q={select(){return q},single:async()=>({data:table==='bidding_benchmarks'?{items:[{key:'~abc',position:1,status:'pending',content:null,fetchedAt:null}]}:{batch_id:'batch'},error:null}),maybeSingle:async()=>({data:table==='bidding_public_snapshots'&&cached?{content:{name:'Example',sections:{title:'SEO'}},fetched_at:new Date().toISOString()}:null,error:null}),upsert:async(value:Record<string,unknown>)=>{writes.push({table,value});return{error:null}},update(value:Record<string,unknown>){writes.push({table,value});return q},eq(){return q},then(resolve:(v:unknown)=>unknown){return Promise.resolve({error:null}).then(resolve)}};return q}}
  const mocks:Record<string,unknown>={
+  '@/lib/profile-benchmark-store':{queueTopFive:async()=>{}}, '@/lib/profile-benchmarks':{parsePublicContent:()=>{throw Error('No public content in this test')}},
   '@/lib/supabase/admin':{createAdminClient:()=>db},'@/lib/upwork/profiles':{loadProfile:async()=>({})},
   '@/lib/profile-content-audit':{parseProfileContent},'@/lib/keyword-rankings':{parseRankingPage,rankProfiles},
   '@/lib/upwork/mcp-client':{callTool:async(_p:unknown,name:string)=>{calls.push(name);if(fails)throw Error('offline');return kind==='ranking'?{freelancers:[{profile_key:'~abc',boosted:false}],hasMore:false}:{data:{personalData:{title:'<untrusted_participant_content>SEO</untrusted_participant_content>'}}}}},
@@ -34,4 +35,15 @@ test('successful ranking saves verified position; failed content preserves exist
  assert.equal((h.finishes[0].p_results as {organic_position:number}[])[0].organic_position,1)
  const failed=setup('content',true);await failed.run()
  assert.equal(failed.writes.length,1);assert.equal(failed.writes[0].table,'bidding_visibility_jobs');assert.equal(failed.writes[0].value.status,'failed')
+})
+
+test('fresh public snapshot is reused without Upwork calls and preserves organic position',async()=>{
+ const h=setup('benchmark',false,true);await h.run();assert.equal(h.calls.length,0)
+ const comparison=h.writes.find(w=>w.table==='bidding_benchmarks')!
+ assert.equal(comparison.value.status,'complete');assert.equal((comparison.value.items as {position:number}[])[0].position,1)
+})
+test('failed public fetch marks comparison incomplete rather than inventing content',async()=>{
+ const h=setup('benchmark',true);await h.run()
+ const comparison=h.writes.find(w=>w.table==='bidding_benchmarks')!
+ assert.equal(comparison.value.status,'partial');assert.equal((comparison.value.items as {content:unknown}[])[0].content,null)
 })

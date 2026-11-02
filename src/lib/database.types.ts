@@ -465,6 +465,8 @@ type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
 export type Database = {
   public: {
     Tables: {
+      bidding_benchmarks: Table<import('./profile-benchmarks').Benchmark>
+      bidding_public_snapshots: Table<import('./profile-benchmarks').PublicSnapshot>
       bidding_visibility_batches: Table<import('./visibility-refresh').VisibilityBatch>
       bidding_visibility_jobs: Table<import('./visibility-refresh').VisibilityQueueJob>
       bidding_profile_content: Table<import('./profile-content-audit').ProfileContent,Partial<import('./profile-content-audit').ProfileContent>&{profile_id:string}>

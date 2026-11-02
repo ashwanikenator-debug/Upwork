@@ -1,4 +1,5 @@
 'use server'
+import {queueTopFive} from '@/lib/profile-benchmark-store'
 import {revalidatePath} from 'next/cache'
 import {z} from 'zod'
 import {requireUser} from '@/lib/auth'
@@ -89,5 +90,6 @@ export async function checkKeyword(input:{keywordId:string;referenceId:string;ki
  const {error}=await admin.rpc('finish_bidding_ranking',{p_run:runId,p_status:status,p_checked:checked,p_organic:rows.filter(r=>!r.boosted).length,p_error:message,p_jobs:kind==='demand'&&run.data?countDemand(jobs,run.data.window_start!,run.data.window_end!):null,p_results:results})
  revalidatePath('/bidding/rankings')
  if(error)return{error:'The check could not be saved. Refresh to check its status before retrying.'}
+ if(kind==='ranking'&&rows.length)try{await queueTopFive(runId,referenceId,keywordId,rows)}catch{return{ok:true,note:'Ranking saved, but comparison snapshots could not be queued. Use Fetch latest to retry.'}}
  return status==='failed'?{error:message!}:{ok:true,note:complete?'Check saved.':message!}
 }

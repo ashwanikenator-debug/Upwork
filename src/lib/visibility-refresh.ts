@@ -1,12 +1,14 @@
+import {queueTopFive} from '@/lib/profile-benchmark-store'
 import {createAdminClient} from '@/lib/supabase/admin'
 import {loadProfile} from '@/lib/upwork/profiles'
 import {callTool} from '@/lib/upwork/mcp-client'
+import {parsePublicContent,type BenchmarkItem} from '@/lib/profile-benchmarks'
 import {parseProfileContent} from '@/lib/profile-content-audit'
 import {parseRankingPage,rankProfiles,type SearchResult} from '@/lib/keyword-rankings'
 
-export type VisibilityJob={id:string;profileId:string;ownerId:string;keywordId:string|null;runId:string|null;query:string|null;profiles:{id:string;profileUrl?:string|null}[]}
-export type VisibilityBatch={id:string;profile_id:string;requested_by:string|null;cycle:string|null;created_at:string}
-export type VisibilityQueueJob={id:string;batch_id:string;keyword_id:string|null;status:string;started_at:string|null;finished_at:string|null;error:string|null}
+export type VisibilityJob={id:string;profileId:string;ownerId:string;keywordId:string|null;runId:string|null;query:string|null;benchmarkKey?:string|null;benchmarkRunId?:string|null;profiles:{id:string;profileUrl?:string|null}[]}
+export type VisibilityBatch={id:string;profile_id:string;requested_by:string|null;cycle:string|null;created_at:string;priority_at?:string|null}
+export type VisibilityQueueJob={id:string;batch_id:string;keyword_id:string|null;benchmark_key?:string|null;benchmark_run_id?:string|null;status:string;started_at:string|null;finished_at:string|null;error:string|null}
 
 export function nextWeeklyRefresh(now=new Date()){
  const local=new Date(now.getTime()+330*60_000),day=local.getUTCDay()
@@ -23,6 +25,28 @@ export async function runVisibilityRefresh(){
  if(claim.error)throw Error('Visibility queue unavailable')
  const job=claim.data
  if(!job)return
+ if(job.benchmarkKey&&job.benchmarkRunId){
+  const benchmark=await db.from('bidding_benchmarks').select('*').eq('run_id',job.benchmarkRunId).single()
+  if(benchmark.error)throw Error('Comparison unavailable')
+  let updated:BenchmarkItem
+  try{
+   const cached=await db.from('bidding_public_snapshots').select('*').eq('profile_key',job.benchmarkKey).maybeSingle()
+   let content=cached.data?.content,fetchedAt=cached.data?.fetched_at
+   if(!content||!fetchedAt||Date.now()-Date.parse(fetchedAt)>=7*86400_000){
+    const acting=await loadProfile(job.profileId,job.ownerId)
+    content=parsePublicContent(await callTool(acting,'find_freelancers','get_profile',{profile_key:job.benchmarkKey},{priority:'background',signal:AbortSignal.timeout(45_000)}))
+    fetchedAt=new Date().toISOString()
+    const stored=await db.from('bidding_public_snapshots').upsert({profile_key:job.benchmarkKey,content,fetched_at:fetchedAt,last_attempt_at:fetchedAt,error:null},{onConflict:'profile_key'})
+    if(stored.error)throw Error('Snapshot save failed')
+   }
+   updated={key:job.benchmarkKey,position:0,status:'complete',content,fetchedAt}
+  }catch{updated={key:job.benchmarkKey,position:0,status:'failed',content:null,fetchedAt:null,error:'Public content unavailable. Retry through Fetch latest after pending checks finish.'}}
+  const items=benchmark.data.items.map(item=>item.key===job.benchmarkKey?{...updated,position:item.position}:item)
+  const saved=await db.from('bidding_benchmarks').update({items,status:items.some(i=>i.status==='pending')?'pending':items.every(i=>i.status==='complete')?'complete':'partial'}).eq('run_id',job.benchmarkRunId)
+  if(saved.error)throw Error('Comparison save failed')
+  await db.from('bidding_visibility_jobs').update({status:updated.status,finished_at:new Date().toISOString(),error:updated.error??null}).eq('id',job.id)
+  return
+ }
  const rows:SearchResult[]=[],seen=new Set<string>()
  let complete=false,message:string|null=null
  try{
@@ -30,7 +54,12 @@ export async function runVisibilityRefresh(){
   if(!job.keywordId){
    const payload=await callTool(profile,'get_profile','get',{}, {priority:'background',signal})
    const content=parseProfileContent(payload)
-   const {error}=await db.from('bidding_profile_content').upsert({profile_id:job.profileId,...content,fetched_at:new Date().toISOString(),last_attempt_at:new Date().toISOString()},{onConflict:'profile_id'})
+   const identity=await db.from('upwork_profiles').select('public_profile_url').eq('id',job.profileId).maybeSingle()
+   const url=identity.data?.public_profile_url
+   const key=typeof url==='string'?url.match(/\/freelancers\/(~[a-zA-Z0-9]+)/)?.[1]:null
+   let audit:ReturnType<typeof parsePublicContent>|undefined
+   if(key)try{audit={...parsePublicContent(await callTool(profile,'find_freelancers','get_profile',{profile_key:key},{priority:'background',signal})),capturedAt:new Date().toISOString()}}catch{/* Own content still saves; missing public sections stay explicitly unavailable. */}
+   const {error}=await db.from('bidding_profile_content').upsert({profile_id:job.profileId,...content,...(audit?{audit_sections:audit,employment_text:audit.sections.employment}:{}),fetched_at:new Date().toISOString(),last_attempt_at:new Date().toISOString()},{onConflict:'profile_id'})
    if(error)throw Error('Content could not be saved')
    complete=true
   }else{
@@ -52,6 +81,9 @@ export async function runVisibilityRefresh(){
  if(job.runId){
   const {error}=await db.rpc('finish_bidding_ranking',{p_run:job.runId,p_status:status,p_checked:rows.length,p_organic:rows.filter(r=>!r.boosted).length,p_error:message,p_jobs:null,p_results:rankProfiles(job.profiles,rows,complete).map(r=>({...r,run_id:job.runId!}))})
   if(error)throw Error('Ranking update could not be saved')
+  const batch=await db.from('bidding_visibility_jobs').select('batch_id').eq('id',job.id).single()
+  if(batch.error)throw Error('Comparison queue unavailable')
+  await queueTopFive(job.runId,job.profileId,job.keywordId!,rows,batch.data.batch_id)
  }
  const {error}=await db.from('bidding_visibility_jobs').update({status,finished_at:new Date().toISOString(),error:message}).eq('id',job.id).eq('status','running')
  if(error)throw Error('Visibility update status unavailable')

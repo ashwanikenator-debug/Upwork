@@ -1,4 +1,4 @@
-export type ProfileContent={profile_id:string;title:string|null;description:string|null;skills:string[];fetched_at:string|null;last_attempt_at:string|null;portfolio_text:string|null;portfolio_updated_at:string|null;employment_text?:string|null}
+export type ProfileContent={profile_id:string;title:string|null;description:string|null;skills:string[];fetched_at:string|null;last_attempt_at:string|null;portfolio_text:string|null;portfolio_updated_at:string|null;employment_text?:string|null;audit_sections?:import('./profile-benchmarks').PublicContent|null}
 const record=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{}
 export const cleanProfileText=(v:unknown)=>typeof v==='string'?v.replace(/<\/?untrusted_participant_content>/gi,'').trim()||null:null
 const text=cleanProfileText
