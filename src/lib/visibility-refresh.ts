@@ -1,3 +1,4 @@
+import {competitorSnapshotExpiry} from '@/lib/bidding-automations'
 import {queueTopFive} from '@/lib/profile-benchmark-store'
 import {createAdminClient} from '@/lib/supabase/admin'
 import {loadProfile} from '@/lib/upwork/profiles'
@@ -9,7 +10,7 @@ import {localRankingPause,rankingFailureMessage} from '@/lib/ranking-failures'
 
 export type VisibilityJob={id:string;profileId:string;ownerId:string;keywordId:string|null;runId:string|null;query:string|null;benchmarkKey?:string|null;benchmarkRunId?:string|null;profiles:{id:string;profileUrl?:string|null}[]}
 export type VisibilityBatch={id:string;profile_id:string;requested_by:string|null;cycle:string|null;created_at:string;priority_at?:string|null;force_refresh?:boolean}
-export type VisibilityQueueJob={id:string;batch_id:string;keyword_id:string|null;benchmark_key?:string|null;benchmark_run_id?:string|null;status:string;started_at:string|null;finished_at:string|null;error:string|null;retry_at?:string|null}
+export type VisibilityQueueJob={id:string;batch_id:string;keyword_id:string|null;benchmark_key?:string|null;benchmark_run_id?:string|null;status:string;started_at:string|null;finished_at:string|null;error:string|null;retry_at?:string|null;automation_key?:import('./bidding-automations').AutomationKey|null;automation_run_id?:string|null}
 
 export function nextWeeklyRefresh(now=new Date()){
  const local=new Date(now.getTime()+330*60_000),day=local.getUTCDay()
@@ -32,15 +33,18 @@ export async function runVisibilityRefresh(){
   let updated:BenchmarkItem
   try{
    const cached=await db.from('bidding_public_snapshots').select('*').eq('profile_key',job.benchmarkKey).maybeSingle()
+   const policy=await db.from('bidding_automations').select('enabled,cadence').eq('key','competitor_content').single()
+   if(policy.error||!policy.data)throw Error('Comparison settings unavailable')
    let content=cached.data?.content,fetchedAt=cached.data?.fetched_at
-   if(!content||!fetchedAt||Date.now()-Date.parse(fetchedAt)>=7*86400_000){
+   const expiresAt=fetchedAt?competitorSnapshotExpiry(fetchedAt,policy.data.cadence):null
+   if(!content||!expiresAt||Date.parse(expiresAt)<=Date.now()){
     const acting=await loadProfile(job.profileId,job.ownerId)
     content=parsePublicContent(await callTool(acting,'find_freelancers','get_profile',{profile_key:job.benchmarkKey},{priority:'background',signal:AbortSignal.timeout(45_000)}))
     fetchedAt=new Date().toISOString()
     const stored=await db.from('bidding_public_snapshots').upsert({profile_key:job.benchmarkKey,content,fetched_at:fetchedAt,last_attempt_at:fetchedAt,error:null},{onConflict:'profile_key'})
     if(stored.error)throw Error('Snapshot save failed')
    }
-   updated={key:job.benchmarkKey,position:0,status:'complete',content,fetchedAt}
+   updated={key:job.benchmarkKey,position:0,status:'complete',content,fetchedAt:fetchedAt??null}
   }catch{updated={key:job.benchmarkKey,position:0,status:'failed',content:null,fetchedAt:null,error:'Public content unavailable. Retry through Fetch latest after pending checks finish.'}}
   const items=benchmark.data.items.map(item=>item.key===job.benchmarkKey?{...updated,position:item.position}:item)
   const saved=await db.from('bidding_benchmarks').update({items,status:items.some(i=>i.status==='pending')?'pending':items.every(i=>i.status==='complete')?'complete':'partial'}).eq('run_id',job.benchmarkRunId)

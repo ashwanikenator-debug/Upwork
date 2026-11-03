@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import ts from 'typescript'
 import test from 'node:test'
+import {competitorSnapshotExpiry} from './bidding-automations.ts'
 import {parseProfileContent} from './profile-content-audit.ts'
 import {parseRankingPage,rankProfiles} from './keyword-rankings.ts'
 class PolicyFailure extends Error{readonly reason:string;constructor(reason:string){super('local pause');this.reason=reason}}
@@ -10,13 +11,14 @@ const failureCode=ts.transpileModule(readFileSync(new URL('./ranking-failures.ts
 const failures={}
 runInNewContext(failureCode,{exports:failures,Error,require:()=>({UpworkPolicyError:PolicyFailure,UpworkApiError:class extends Error{}})})
 const code=ts.transpileModule(readFileSync(new URL('./visibility-refresh.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
-function setup(kind:'content'|'ranking'|'none'|'benchmark',fails=false,cached=false,localPause=false){
+function setup(kind:'content'|'ranking'|'none'|'benchmark',fails=false,cached=false,localPause=false,cacheAgeDays=0,cadence:'daily'|'weekly'='weekly'){
  const writes:{table:string;value:Record<string,unknown>}[]=[],calls:string[]=[],finishes:Record<string,unknown>[]=[]
  const job={id:'job',benchmarkKey:kind==='benchmark'?'~abc':null,benchmarkRunId:kind==='benchmark'?'benchmark':null,profileId:'profile',ownerId:'owner',keywordId:kind==='ranking'?'keyword':null,runId:kind==='ranking'?'run':null,query:'SEO',profiles:[{id:'profile',profileUrl:'https://www.upwork.com/freelancers/~abc'}]}
- const db={rpc:async(name:string,args:Record<string,unknown>)=>{if(name==='claim_visibility_job')return{data:kind==='none'?null:job};finishes.push(args);return{error:null}},from(table:string){const q={select(){return q},single:async()=>({data:table==='bidding_benchmarks'?{items:[{key:'~abc',position:1,status:'pending',content:null,fetchedAt:null}]}:{batch_id:'batch'},error:null}),maybeSingle:async()=>({data:table==='bidding_public_snapshots'&&cached?{content:{name:'Example',sections:{title:'SEO'}},fetched_at:new Date().toISOString()}:null,error:null}),upsert:async(value:Record<string,unknown>)=>{writes.push({table,value});return{error:null}},update(value:Record<string,unknown>){writes.push({table,value});return q},eq(){return q},then(resolve:(v:unknown)=>unknown){return Promise.resolve({error:null}).then(resolve)}};return q}}
+ const db={rpc:async(name:string,args:Record<string,unknown>)=>{if(name==='claim_visibility_job')return{data:kind==='none'?null:job};finishes.push(args);return{error:null}},from(table:string){const q={select(){return q},single:async()=>({data:table==='bidding_automations'?{enabled:true,cadence}:table==='bidding_benchmarks'?{items:[{key:'~abc',position:1,status:'pending',content:null,fetchedAt:null}]}:{batch_id:'batch'},error:null}),maybeSingle:async()=>({data:table==='bidding_public_snapshots'&&cached?{content:{name:'Example',sections:{title:'SEO'}},fetched_at:new Date(Date.now()-cacheAgeDays*86400_000).toISOString()}:null,error:null}),upsert:async(value:Record<string,unknown>)=>{writes.push({table,value});return{error:null}},update(value:Record<string,unknown>){writes.push({table,value});return q},eq(){return q},then(resolve:(v:unknown)=>unknown){return Promise.resolve({error:null}).then(resolve)}};return q}}
  const mocks:Record<string,unknown>={
+  '@/lib/bidding-automations':{competitorSnapshotExpiry},
   '@/lib/ranking-failures':failures,
-  '@/lib/profile-benchmark-store':{queueTopFive:async()=>{}}, '@/lib/profile-benchmarks':{parsePublicContent:()=>{throw Error('No public content in this test')}},
+  '@/lib/profile-benchmark-store':{queueTopFive:async()=>{}}, '@/lib/profile-benchmarks':{parsePublicContent:()=>({name:'Example',sections:{title:'SEO'}})},
   '@/lib/supabase/admin':{createAdminClient:()=>db},'@/lib/upwork/profiles':{loadProfile:async()=>({})},
   '@/lib/profile-content-audit':{parseProfileContent},'@/lib/keyword-rankings':{parseRankingPage,rankProfiles},
   '@/lib/upwork/mcp-client':{callTool:async(_p:unknown,name:string)=>{calls.push(name);if(localPause)throw new PolicyFailure('daily_budget_exhausted');if(fails)throw Error('offline');return kind==='ranking'?{freelancers:[{profile_key:'~abc',boosted:false}],hasMore:false}:{data:{personalData:{title:'<untrusted_participant_content>SEO</untrusted_participant_content>'}}}}},
@@ -60,4 +62,10 @@ test('a pre-search local pause defers atomically instead of finishing as an API 
  assert.equal(h.finishes[0].p_run,'run')
  assert.equal(h.finishes[0].p_job,'job')
  assert.equal(h.writes.length,0)
+})
+
+test('changing competitor reuse period controls whether the worker fetches old content',async()=>{
+ const weekly=setup('benchmark',false,true,false,2,'weekly');await weekly.run();assert.equal(weekly.calls.length,0)
+ const daily=setup('benchmark',false,true,false,2,'daily');await daily.run();assert.equal(daily.calls.length,1)
+ assert.equal(daily.writes.find(w=>w.table==='bidding_benchmarks')?.value.status,'complete')
 })

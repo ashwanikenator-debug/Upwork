@@ -41,7 +41,7 @@ Migration 0084 reuses a finished complete/partial ranking run with verified chec
 
 `Fetch latest content & rankings` marks its batch `force_refresh=true`, explicitly bypassing ranking freshness while retaining the existing running-job exclusion, cooldown, daily/hourly budgets and pending-request deduplication. Ordinary checks, page refresh, changing Primary/Secondary focus and comparison navigation do not bypass this cache. The existing seven-day competitor-content cache is unchanged.
 
-Dashboard reference-account selection is URL-backed and defaults deterministically to a connected account rather than the account of the most recently finished background run. Detail-page Back links preserve that reference. Ranking rows show their original checked date and reuse date; data is not deleted at expiry. Weekly tasks may queue before the reuse date and skip still-valid observations.
+Dashboard reference-account selection is URL-backed and defaults deterministically to a connected account rather than the account of the most recently finished background run. Detail-page Back links preserve that reference. Ranking rows show their original checked date and reuse date; data is not deleted at expiry. Scheduled ranking tasks request fresh observations at their saved frequency; normal checks and automatic first checks reuse valid observations.
 
 
 ### Saved-report loading and checked-keyword summary
@@ -64,15 +64,19 @@ Migrations 0087–0088 settle queued jobs already answered by the exact saved se
 
 When a connected profile gains a usable public link, its initial default-keyword checks are queued automatically using the management dashboard's default search account. Saving or renaming a profile keyword atomically requests its first check in the page's selected search context and wakes the existing worker after the response. Priority-only changes and deletes do not request searches. A saved result is reused only if it includes an observation for the target profile; a search made before a newly linked identity was known cannot stand in for its first check. Initial jobs use the same lease, request budgets and search caps; a queued check is not an instant or guaranteed rank. Existing role and assignment permissions remain enforced.
 
-### Saved follow-up request: management automation controls
+### Management automation controls
 
-Requested on 3 November 2026; explicitly deferred until automatic first checks and stale queue status are complete. This is a saved requirement, not an enabled feature or a schedule change.
+Requested on 3 November 2026, initially saved and deferred; the owner then authorized implementation after the automatic first-check fix. The management screen is `/bidding/automations`.
 
 - A separate management screen lists configured automatic instructions/tasks, what each does and which profiles/data it affects.
 - Each task can be enabled or disabled and its frequency changed: daily, every 2 days, every 3 days, weekly, every 15 days or monthly.
 - Show the saved frequency, last run, next planned run and current status, so management can see which instructions the CRM is following.
 - Upwork fetches follow the enabled task's schedule and existing permissions, request budgets, cooldowns and queue deduplication. Merely viewing or editing the controls must not make an Upwork call.
 - Distinguish content refresh, keyword ranking checks and other existing sync tasks; disabling a task must not delete saved data or silently disable unrelated services.
-- Preserve existing behavior until this follow-up is implemented and verified. The owner requested saving this specification first and completing automatic initial checks before building these controls.
+- Only portal owners can edit global automatic tasks. Assigned bidders/managers see the saved ranking/content schedule on their authorized profile page. Existing roles and profile assignments remain unchanged.
 
 Automatic first-check jobs retain their requesting profile IDs. A shared search account does not need the same keyword list as the target profile; removing a keyword cancels its request only when no requesting target or the search account still tracks it. The worker-claim regression test covers a target-only keyword, cache settlement, and cancellation after removal.
+
+Four controls cover scheduled keyword rankings, scheduled profile content, event-driven initial checks and competitor snapshot reuse. The scheduled controls default to weekly Monday 6 am India time, with the next future start; they do not dispatch an immediate migration catch-up. The event control defaults on. Competitor snapshots default to seven-day reuse, are refreshed only following ranking checks, and can be paused independently. Bidding reports and job-demand checks remain saved-data/manual actions; the controls page lists these and the fixed manual safeguards explicitly instead of inventing recurring import schedules.
+
+Migration 0090 stores each rule, optimistic revision and audit entry. The existing worker queues only due categories, records cycle history, skips duplicate pending cycles and skips disabled automatic jobs. In-flight work can finish; manual requests can promote their specific jobs independently. Settings reads/saves never invoke the worker or Upwork. Frequencies use India calendar days and month-end clamping; monthly dates retain their anchor day. Request budgets, cooldowns, old snapshots, ranking history and permissions remain intact.

@@ -13,7 +13,7 @@ import {SavedRankingProgress} from '@/components/saved-ranking-progress'
 import {ProfileContentControls} from '@/components/profile-content-controls'
 import {pagedRead} from '@/lib/paged-read'
 import {readIdBatches} from '@/lib/batched-read'
-import {nextWeeklyRefresh} from '@/lib/visibility-refresh'
+import {AUTOMATION_FREQUENCIES} from '@/lib/bidding-automations'
 import {keywordPresence,cleanProfileText,phraseCount,contentCoverage} from '@/lib/profile-content-audit'
 import {profileKeywordVisibility,rankingCheckState} from '@/lib/keyword-rankings'
 import {formatDateTime} from '@/lib/format'
@@ -27,12 +27,13 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
  const account=user.role!=='owner'?profileId:reference&&z.uuid().safeParse(reference).success?reference:profileId
  // Authorization stays per request; only independent, authorized saved-data reads run together.
  const admin=createAdminClient()
- const [manageAccess,options,content,catalog,targets,batch,benchmarks,runRead,contextBatches]=await Promise.all([
+ const [manageAccess,options,content,catalog,targets,batch,benchmarks,runRead,contextBatches,schedule]=await Promise.all([
   db.rpc('can_manage_profile_keywords',{p_profile:profileId}),db.rpc('bidding_tracker_options',{}),db.from('bidding_profile_content').select('*').eq('profile_id',profileId).maybeSingle(),
   pagedRead((from,to)=>db.from('bidding_ranking_keywords').select('*').order('created_at').order('id').range(from,to)),pagedRead((from,to)=>db.from('bidding_profile_keywords').select('*').eq('profile_id',profileId).order('keyword_id').range(from,to)),
   db.from('bidding_visibility_batches').select('*').eq('profile_id',profileId).order('created_at',{ascending:false}).limit(1).maybeSingle(),db.from('bidding_benchmarks').select('*').eq('profile_id',account).order('created_at',{ascending:false}).limit(100),
   admin.from('bidding_ranking_runs').select('*').eq('reference_profile_id',account).eq('kind','ranking').order('started_at',{ascending:false}).limit(600),
   db.from('bidding_visibility_batches').select('id,created_at,priority_at,force_refresh').eq('profile_id',account).order('created_at',{ascending:false}).limit(100),
+  db.rpc('bidding_automation_schedule',{p_profile:profileId}),
  ])
  const canManageKeywords=!manageAccess.error&&manageAccess.data===true
  const keywords={data:(catalog.data??[]).filter(k=>targets.data?.some(t=>t.keyword_id===k.id)).map(k=>({...k,priority:targets.data!.find(t=>t.keyword_id===k.id)!.priority})).sort((a,b)=>Number(b.priority==='primary')-Number(a.priority==='primary')||a.query.localeCompare(b.query)),error:catalog.error??targets.error}
@@ -51,9 +52,9 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
  const visibility=profileKeywordVisibility(profileId,account,keywords.data??[],runs,observations.data??[]),rawSaved=content.data,saved=rawSaved?{...rawSaved,title:cleanProfileText(rawSaved.title),description:cleanProfileText(rawSaved.description),skills:rawSaved.skills.map(cleanProfileText).filter((v):v is string=>!!v),employment_text:cleanProfileText(rawSaved.employment_text),portfolio_text:rawSaved.audit_sections?.sections.portfolio??rawSaved.portfolio_text}:null
  const rows=visibility.rows.map(row=>({...row,title:keywordPresence(saved?.title,row.keyword.query),description:keywordPresence(saved?.description,row.keyword.query),skills:keywordPresence(saved?.skills.join(' '),row.keyword.query),portfolio:keywordPresence(saved?.portfolio_text,row.keyword.query),employment:keywordPresence(saved?.employment_text,row.keyword.query)}))
  const contextOrder=new Map((contextBatches.data??[]).map((b,i)=>[b.id,i]))
- const rankingJobs=[...(rankingQueue.data??[])].sort((a,b)=>(contextOrder.get(a.batch_id)??100)-(contextOrder.get(b.batch_id)??100)).map(job=>{const batch=contextBatches.data?.find(b=>b.id===job.batch_id);return{...job,fresh_required:batch?.force_refresh??false,requested_at:batch?.force_refresh?batch.priority_at??batch.created_at:batch?.created_at}})
+ const rankingJobs=[...(rankingQueue.data??[])].sort((a,b)=>(contextOrder.get(a.batch_id)??100)-(contextOrder.get(b.batch_id)??100)).map(job=>{const batch=contextBatches.data?.find(b=>b.id===job.batch_id);return{...job,automation_paused:!!job.automation_key&&schedule.data?.some(s=>s.key===job.automation_key&&!s.enabled),fresh_required:batch?.force_refresh??false,requested_at:batch?.force_refresh?batch.priority_at??batch.created_at:batch?.created_at}})
  const checkState=(row:typeof rows[number])=>rankingCheckState(row,rankingJobs,row.keyword.id)
- const activeChecks=rows.map(checkState).filter(s=>s.updateLabel!==null)
+ const activeChecks=rows.map(checkState).filter(s=>s.updateLabel!==null&&s.updateLabel!=='Automatic checks off')
  const nextRetry=activeChecks.some(s=>!s.retryAt)?null:activeChecks.map(s=>s.retryAt!).sort()[0]??null
  const rankedKeywords=rows.filter(r=>r.result?.organic_position!=null),otherKeywords=rows.filter(r=>r.result?.organic_position==null)
  const coverage=contentCoverage([saved?.title,saved?.description,saved?.skills.join(' '),saved?.portfolio_text,saved?.employment_text],rows.map(r=>r.keyword.query))
@@ -80,8 +81,9 @@ export default async function ProfileAuditPage({params,searchParams}:{params:Pro
    </Panel>
    {canManageKeywords&&<RankingKeywordManager profileId={profileId} referenceId={account} keywords={keywords.data}/>}
    {canManageKeywords&&<ProfileContentControls profileId={profileId} portfolio={rawSaved?.portfolio_text??null} connected={profile.connected} allowPortfolio={user.role==='owner'}/>}
-   <Panel title="Update schedule" hint="Rankings are saved for 7 days per keyword and search account. Weekly checks start Monday at 6:00 am India time and reuse valid saved ranks. Fetch latest requests a fresh check within API limits.">
-    <p className="text-sm">Next scheduled start: {formatDateTime(nextWeeklyRefresh())}</p>
+   <Panel title="Update schedule" hint="Saved rankings remain available. Scheduled starts queue updates within API limits; manual Fetch latest can request a fresh check.">
+    {schedule.error?<Notice tone="warn">Could not load saved schedules. Refresh to retry.</Notice>:<div className="grid gap-3 sm:grid-cols-2">{(schedule.data??[]).filter(s=>s.key==='rankings'||s.key==='profile_content').map(s=><div key={s.key} className="rounded-lg border border-line p-3 text-sm"><strong>{s.key==='rankings'?'Keyword rankings':'Profile content'}</strong><p className="mt-1 text-soft">{!s.enabled?'Automatic updates off':`${s.cadence==='event'?'On change':AUTOMATION_FREQUENCIES[s.cadence]} · ${s.local_time.slice(0,5)} India time`}</p>{s.enabled&&<p className="mt-1 text-xs text-soft">Next scheduled start: {formatDateTime(s.next_run_at)}</p>}</div>)}</div>}
+    {user.role==='owner'&&<Link href="/bidding/automations" className="mt-3 inline-block text-sm underline">Manage all bidding frequencies &amp; on/off controls</Link>}
     {batch.error||queue.error?<Notice tone="warn">Could not load update progress. Refresh to retry.</Notice>:batch.data?<p className="mt-2 text-sm text-soft">Latest request: {formatDateTime(batch.data.priority_at??batch.data.created_at)} · {queue.data?.filter(j=>j.status==='complete').length} complete · {queue.data?.filter(j=>j.status==='queued'||j.status==='running').length} pending · {queue.data?.filter(j=>j.status==='partial'||j.status==='failed').length} need review. Refresh saved results to see progress.</p>:<p className="mt-2 text-sm text-soft">No refresh requested yet.</p>}
     {queue.data?.some(j=>j.status==='failed'||j.status==='partial')&&<Notice tone="warn">Some updates are incomplete. Saved data is retained; use Fetch latest to retry after pending checks finish.</Notice>}
    </Panel>

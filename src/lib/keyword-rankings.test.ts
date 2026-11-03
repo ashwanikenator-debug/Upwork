@@ -102,3 +102,9 @@ test('checked summary respects the seven-day window and separates completed empt
  assert.deepEqual(keywordCheckSummary(keywords,runs,'ref',now),{total:3,checked:1,complete:1,partial:0,unchecked:2})
  assert.equal(keywordCheckSummary(keywords,[run('future','seo','complete','ref','2026-11-03T00:00:00Z')],'ref',now).checked,0)
 })
+
+test('disabled automatic checks retain saved positions and do not show a retry promise',()=>{
+ const state=rankingCheckState({run:run('saved','seo','partial')},[{keyword_id:'seo',status:'queued',error:'Old request limit pause',retry_at:'2099-01-01T00:00:00Z',automation_paused:true}],'seo')
+ assert.equal(state.updateLabel,'Automatic checks off');assert.equal(state.retryAt,null)
+ assert.match(state.label,/partial scan/);assert.match(state.reason??'',/off in Automation controls/)
+})

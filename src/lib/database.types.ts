@@ -467,6 +467,7 @@ export type Database = {
     Tables: {
       bidding_benchmarks: Table<import('./profile-benchmarks').Benchmark>
       bidding_public_snapshots: Table<import('./profile-benchmarks').PublicSnapshot>
+      bidding_automations: Table<import('./bidding-automations').AutomationSchedule&{revision:number;updated_at:string;anchor_day:number}>
       bidding_visibility_batches: Table<import('./visibility-refresh').VisibilityBatch>
       bidding_visibility_jobs: Table<import('./visibility-refresh').VisibilityQueueJob>
       bidding_profile_content: Table<import('./profile-content-audit').ProfileContent,Partial<import('./profile-content-audit').ProfileContent>&{profile_id:string}>
@@ -640,6 +641,9 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      bidding_automation_dashboard:{Args:Record<string,never>;Returns:import('./bidding-automations').AutomationDashboard}
+      bidding_automation_schedule:{Args:{p_profile:string};Returns:import('./bidding-automations').AutomationSchedule[]}
+      save_bidding_automation:{Args:{p_key:string;p_enabled:boolean;p_cadence:string;p_time:string;p_expected_revision:number};Returns:{ok:boolean;nextRun:string|null}}
       request_visibility_refresh:{Args:{p_profile:string};Returns:string}
       claim_visibility_job:{Args:Record<string,never>;Returns:import('./visibility-refresh').VisibilityJob|null}
       can_see_target: {Args:{p_type:'room'|'job';p_id:string};Returns:boolean}
@@ -652,7 +656,7 @@ export type Database = {
       start_bidding_ranking: {Args:{p_keyword:string;p_reference:string;p_kind:string;p_force?:boolean};Returns:string}
       finish_bidding_ranking: {Args:{p_run:string;p_status:string;p_checked:number;p_organic:number;p_error:string|null;p_jobs:number|null;p_results:import('./keyword-rankings').RankingResult[]};Returns:undefined}
       request_keyword_ranking: {Args:{p_keyword:string;p_reference:string};Returns:{state:'saved'|'queued';runId?:string;jobId?:string;retryAt?:string|null}}
-      manage_profile_keyword_and_queue: {Args:{p_profile:string;p_action:string;p_keyword:string|null;p_query:string|null;p_priority:string|null;p_reference:string|null};Returns:{id:string;state:'saved'|'queued'|'waiting_connection'|'unchanged'|'deleted'}}
+      manage_profile_keyword_and_queue: {Args:{p_profile:string;p_action:string;p_keyword:string|null;p_query:string|null;p_priority:string|null;p_reference:string|null};Returns:{id:string;state:'saved'|'queued'|'waiting_connection'|'unchanged'|'deleted'|'automation_off'}}
       defer_bidding_ranking: {Args:{p_run:string;p_job:string;p_reason:string};Returns:string}
       has_bidding_chat_access: { Args: Record<string, never>; Returns: boolean }
       can_connect_bidding_profile: {Args:Record<string,never>;Returns:boolean}

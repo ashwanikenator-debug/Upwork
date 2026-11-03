@@ -2,14 +2,15 @@ export type RankingKeyword={id:string;query:string;active:boolean;created_at:str
 export type RankingRun={id:string;keyword_id:string;reference_profile_id:string;kind:'ranking'|'demand';started_at:string;finished_at:string|null;status:'running'|'complete'|'partial'|'failed';checked_count:number;organic_checked:number;error:string|null;window_start:string|null;window_end:string|null;job_count:number|null;local_refusal?:boolean}
 export type RankingResult={run_id:string;profile_id:string;organic_position:number|null;result_position:number|null;boosted_position:number|null;status:'found'|'not_found'|'incomplete'|'identity_missing'}
 export type SearchResult={profile_key:string;boosted:boolean}
-export function rankingCheckState(row:{run?:RankingRun;attempt?:RankingRun;result?:RankingResult},jobs:{keyword_id:string|null;status:string;error:string|null;retry_at?:string|null;requested_at?:string|null;fresh_required?:boolean}[],keywordId:string,now=Date.now()){
+export function rankingCheckState(row:{run?:RankingRun;attempt?:RankingRun;result?:RankingResult},jobs:{keyword_id:string|null;status:string;error:string|null;retry_at?:string|null;requested_at?:string|null;fresh_required?:boolean;automation_paused?:boolean}[],keywordId:string,now=Date.now()){
  const savedAt=row.run?.finished_at?Date.parse(row.run.finished_at):NaN
  const pending=jobs.find(j=>{const satisfiedAt=j.fresh_required&&row.run?Date.parse(row.run.started_at):savedAt;return j.keyword_id===keywordId&&['running','queued'].includes(j.status)&&!(j.requested_at&&Number.isFinite(satisfiedAt)&&Date.parse(j.requested_at)<=satisfiedAt)})
- const retryAt=pending?.retry_at&&Date.parse(pending.retry_at)>now?pending.retry_at:null
+ const controlPaused=pending?.automation_paused&&pending.status==='queued'
+ const retryAt=!controlPaused&&pending?.retry_at&&Date.parse(pending.retry_at)>now?pending.retry_at:null
  const paused=pending?.status==='queued'&&!!retryAt
  const latestFailure=row.attempt?.status==='failed'&&(!Number.isFinite(savedAt)||Date.parse(row.attempt.started_at)>savedAt)
- const reason=paused?pending?.error??null:!pending&&latestFailure?row.attempt?.error??null:null
- const updateLabel=pending?.status==='running'?'Checking now':paused?'Paused · automatic retry':pending?'Fresh check queued':null
+ const reason=controlPaused?'Automatic checks are off in Automation controls. Saved positions are retained.':paused?pending?.error??null:!pending&&latestFailure?row.attempt?.error??null:null
+ const updateLabel=controlPaused?'Automatic checks off':pending?.status==='running'?'Checking now':paused?'Paused · automatic retry':pending?'Fresh check queued':null
  const label=row.result?.status==='identity_missing'?'Profile identity unavailable':row.result?.status==='not_found'?`Not found in ${row.run?.checked_count} checked results`:row.run?row.run.status==='partial'?`Position unknown · ${row.run.checked_count} results checked (partial scan)`:'Position unavailable for this saved check':updateLabel??(row.attempt?.local_refusal?'Paused before search':row.attempt?.status==='failed'?'Check failed':'Not checked')
  return{label,updateLabel,reason,retryAt}
 }
