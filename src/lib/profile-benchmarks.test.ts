@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {cleanProfileText,phraseCount} from './profile-content-audit.ts'
 import type {PublicContent,BenchmarkItem} from './profile-benchmarks.ts'
-const exports={} as {comparisonRank:(run:string,observations:import('./profile-benchmarks').ComparisonObservation[])=>{label:string;checkedAt:string|null;partial:boolean};focusReview:(own:PublicContent|null,competitor:PublicContent|null,keywords:{query:string;priority?:'primary'|'secondary'}[])=>{query:string;title:number|null;overview:number|null;competitorTitle:number|null;action:string}[];parsePublicContent:(payload:unknown)=>PublicContent;topOrganicFive:(rows:{profile_key:string;boosted:boolean}[])=>BenchmarkItem[];sectionComparison:(items:BenchmarkItem[],own:PublicContent|null,query:string)=>{section:string;available:number;matched:number;own:number|null}[];commonServices:(items:BenchmarkItem[],own:PublicContent|null)=>{phrase:string;count:number;own:boolean|null}[]}
+const exports={} as {comparisonRank:(run:string,observations:import('./profile-benchmarks').ComparisonObservation[])=>{label:string;checkedAt:string|null;partial:boolean};focusReview:(own:PublicContent|null,competitor:PublicContent|null,keywords:{query:string;priority?:'primary'|'secondary'}[])=>{query:string;title:number|null;overview:number|null;competitorTitle:number|null;action:string}[];parsePublicContent:(payload:unknown)=>PublicContent;topOrganicFive:(rows:{profile_key:string;boosted:boolean}[])=>BenchmarkItem[];sectionComparison:(items:BenchmarkItem[],own:PublicContent|null,query:string)=>{section:string;available:number;matched:number;own:number|null}[];commonServices:(items:BenchmarkItem[],own:PublicContent|null)=>{phrase:string;count:number;available:number;own:boolean|null;ownSections:string[];sources:{key:string;skillTags:string[]}[]}[]}
 const code=ts.transpileModule(readFileSync(new URL('./profile-benchmarks.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 runInNewContext(code,{exports,require:()=>({cleanProfileText,phraseCount})})
 const {parsePublicContent,topOrganicFive,sectionComparison,commonServices,focusReview,comparisonRank}=exports
@@ -29,6 +29,24 @@ test('comparison uses available denominators and never treats missing content as
  const cert=sectionComparison(items,content(),'SEO').find((r:{section:string})=>r.section==='certifications')
  assert.ok(cert);assert.equal(cert.available,0);assert.equal(cert.own,null)
  const shared=commonServices(items,content());assert.equal(shared[0].phrase,'Technical SEO');assert.equal(shared[0].count,3);assert.equal(shared[0].own,true)
+})
+
+test('common skill evidence counts competitor Skills only and identifies exact own sections and source tags',()=>{
+ const items:BenchmarkItem[]=Array.from({length:5},(_,i)=>{const snapshot=content();snapshot.sections.title='On-Page SEO';snapshot.sections.skills=i<3?'On-Page SEO\nSEO Audit':i===3?'Local SEO':null;return{key:`~p${i}`,position:i+1,status:'complete',content:snapshot,fetchedAt:null}})
+ const own=content();own.sections.title='On-Page SEO';own.sections.overview='We offer On-Page SEO.'
+ const row=commonServices(items,own).find(r=>r.phrase==='On-Page SEO')!
+ assert.equal(row.count,3);assert.equal(row.available,4)
+ assert.deepEqual(Array.from(row.ownSections),['title','overview'])
+ assert.deepEqual(Array.from(row.sources,s=>s.key),['~p0','~p1','~p2'])
+ assert.deepEqual(Array.from(row.sources[0].skillTags),['On-Page SEO'])
+ assert.equal(row.own,true)
+})
+
+test('unavailable own content remains unknown rather than a missing skill',()=>{
+ const items:BenchmarkItem[]=Array.from({length:3},(_,i)=>({key:`~p${i}`,position:i+1,status:'complete',content:content(),fetchedAt:null}))
+ const own=content();for(const key of Object.keys(own.sections) as (keyof typeof own.sections)[])own.sections[key]=null
+ const row=commonServices(items,own)[0]
+ assert.equal(row.own,null);assert.equal(row.ownSections.length,0)
 })
 
 

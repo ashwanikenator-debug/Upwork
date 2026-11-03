@@ -30,6 +30,8 @@ Each profile-keyword selection stores its own `priority` (`primary` or `secondar
 
 The profile review labels Primary (main services) and Secondary (supporting services) and sorts Primary first. The top-five comparison lets reviewers choose a competitor, see both saved titles immediately, and expand all available sections side by side. Advice prioritizes the profile's chosen Primary services, differentiates unavailable content from phrase absence, and asks for relevant work evidence. Secondary phrases are not all recommended for the title. Repetition does not improve the review action or establish a ranking cause. Selecting a competitor or changing priority uses saved CRM data and does not request an Upwork search.
 
+Common-skill cards explicitly count phrases in competitors' Skills sections only. Each card identifies the matching sections in your saved profile and expands to the matching competitor links and actual skill tags. Missing own content stays unknown. These cards use existing saved snapshots without extra database or Upwork requests.
+
 Individual comparison title cards and expanded table headers show both observed organic ranks. Your rank is joined to the exact benchmark search run, never a newer/different keyword or reference account. Partial absence remains unknown; checked timestamps, content snapshot dates and competitor seven-day reuse date are visible. This display uses the existing saved observations and cache, with no extra fetch or schedule change.
 
 

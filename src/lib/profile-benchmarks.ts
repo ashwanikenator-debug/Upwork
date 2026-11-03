@@ -45,7 +45,12 @@ export function commonServices(items:BenchmarkItem[],own:PublicContent|null){
  const available=items.filter(i=>i.status==='complete'&&i.content?.sections.skills)
  const names=new Map<string,string>()
  for(const item of available)for(const phrase of item.content!.sections.skills!.split('\n'))if(phrase.length>=2)names.set(phrase.toLocaleLowerCase('en-US'),phrase)
- return [...names.values()].map(phrase=>({phrase,count:available.filter(i=>(phraseCount(i.content!.sections.skills,phrase)??0)>0).length,available:available.length,own:own?Object.values(own.sections).some(v=>(phraseCount(v,phrase)??0)>0):null})).filter(r=>r.count>=3).sort((a,b)=>b.count-a.count||a.phrase.localeCompare(b.phrase)).slice(0,12)
+ const ownAvailable=(Object.keys(AUDIT_SECTIONS) as AuditSection[]).filter(section=>!!cleanProfileText(own?.sections[section]))
+ return [...names.values()].map(phrase=>{
+  const sources=available.filter(i=>(phraseCount(i.content!.sections.skills,phrase)??0)>0).map(i=>({key:i.key,name:i.content!.name,position:i.position,skillTags:i.content!.sections.skills!.split('\n').filter(tag=>(phraseCount(tag,phrase)??0)>0)}))
+  const ownSections=ownAvailable.filter(section=>(phraseCount(own!.sections[section],phrase)??0)>0)
+  return{phrase,count:sources.length,available:available.length,own:ownAvailable.length?ownSections.length>0:null,ownSections,sources}
+ }).filter(r=>r.count>=3).sort((a,b)=>b.count-a.count||a.phrase.localeCompare(b.phrase)).slice(0,12)
 }
 
 /** Review advice is based on saved evidence, never a claimed ranking cause. */
