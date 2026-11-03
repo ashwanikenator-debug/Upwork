@@ -11,10 +11,17 @@ select public.onboard_bidding_member('9a000000-0000-0000-0000-000000000002','man
 select public.onboard_bidding_member('9a000000-0000-0000-0000-000000000003','bidder','9a000000-0000-0000-0000-000000000001',null);
 select public.onboard_bidding_member('9a000000-0000-0000-0000-000000000004','bidder','9a000000-0000-0000-0000-000000000002',null);
 select public.assign_bidding_profile('aaaaaaaa-0000-0000-0000-000000000001','9a000000-0000-0000-0000-000000000003',array['9a000000-0000-0000-0000-000000000004']::uuid[]);
+update public.upwork_profiles set public_profile_url='https://www.upwork.com/freelancers/~managerauto' where id='aaaaaaaa-0000-0000-0000-000000000001';
 
 set local role authenticated;
 set request.jwt.claim.sub='9a000000-0000-0000-0000-000000000001';
 select pg_temp.check('primary manager can manage targets',public.can_manage_profile_keywords('aaaaaaaa-0000-0000-0000-000000000001'),true);
+select public.manage_profile_keyword_and_queue('aaaaaaaa-0000-0000-0000-000000000001','add',null,'Manager automatic query','secondary','aaaaaaaa-0000-0000-0000-000000000001') as auto_request \gset
+select pg_temp.check('manager automatically queues within assigned search context',:'auto_request'::jsonb->>'state','queued'::text);
+do $$ begin
+ perform public.manage_profile_keyword_and_queue('aaaaaaaa-0000-0000-0000-000000000001','add',null,'Manager foreign reference','secondary','aaaaaaaa-0000-0000-0000-000000000002');
+ raise exception 'FAIL manager selected foreign search account';
+exception when insufficient_privilege then raise notice 'PASS manager cannot queue through another search account';end $$;
 select public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000001','add',null,'Manager test keyword','primary') as keyword_id \gset
 select public.manage_profile_keyword('aaaaaaaa-0000-0000-0000-000000000001','edit',:'keyword_id','Manager edited keyword') as edited_id \gset
 select pg_temp.check('manager rename preserves Primary focus',(select priority from public.bidding_profile_keywords where profile_id='aaaaaaaa-0000-0000-0000-000000000001' and keyword_id=:'edited_id'),'primary'::text);

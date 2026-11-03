@@ -59,3 +59,18 @@ Migration 0086 makes normal keyword checks durable priority requests. Repeated r
 Before reserving a search, the worker checks the background request budget. Paused work stays queued with a retry time and reason. A typed local refusal racing that preflight may release only a server-owned, zero-result running reservation and requeue its matching job. Network failures and partially read searches retain their charge. Historical zero-result attempts are reclassified only when their exact query, reference account, page-zero offset and time interval match an audit entry proving a local budget refusal. Runs, observations and audit history are retained. Interrupted ranking jobs recover automatically after the lease expires without refunding the original attempt.
 
 The detail page reads pending keyword jobs for the selected search context, shows Paused / automatic retry, failed attempts and their bounded reasons, and retains previous observed positions. While relevant jobs are pending, a visible page polls only saved CRM state (30 seconds, slowing to at most once per five minutes for a future retry). Polling and navigation never start an Upwork request.
+
+Migrations 0087–0088 settle queued jobs already answered by the exact saved search context in one pass, retain genuine explicit fresh requests, and keep queue status separate from saved positions. Expired retry times and obsolete pause messages are not presented as future actions.
+
+When a connected profile gains a usable public link, its initial default-keyword checks are queued automatically using the management dashboard's default search account. Saving or renaming a profile keyword atomically requests its first check in the page's selected search context and wakes the existing worker after the response. Priority-only changes and deletes do not request searches. A saved result is reused only if it includes an observation for the target profile; a search made before a newly linked identity was known cannot stand in for its first check. Initial jobs use the same lease, request budgets and search caps; a queued check is not an instant or guaranteed rank. Existing role and assignment permissions remain enforced.
+
+### Saved follow-up request: management automation controls
+
+Requested on 3 November 2026; explicitly deferred until automatic first checks and stale queue status are complete. This is a saved requirement, not an enabled feature or a schedule change.
+
+- A separate management screen lists configured automatic instructions/tasks, what each does and which profiles/data it affects.
+- Each task can be enabled or disabled and its frequency changed: daily, every 2 days, every 3 days, weekly, every 15 days or monthly.
+- Show the saved frequency, last run, next planned run and current status, so management can see which instructions the CRM is following.
+- Upwork fetches follow the enabled task's schedule and existing permissions, request budgets, cooldowns and queue deduplication. Merely viewing or editing the controls must not make an Upwork call.
+- Distinguish content refresh, keyword ranking checks and other existing sync tasks; disabling a task must not delete saved data or silently disable unrelated services.
+- Preserve existing behavior until this follow-up is implemented and verified. The owner requested saving this specification first and completing automatic initial checks before building these controls.

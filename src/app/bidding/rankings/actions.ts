@@ -23,15 +23,16 @@ export async function manageRankingKeyword(input:{action:'add'|'edit'|'delete';i
  revalidatePath('/bidding/rankings');return{ok:true,id:data}
 }
 
-export async function manageProfileKeyword(input:{profileId:string;action:'add'|'edit'|'delete';id?:string;query?:string;priority?:'primary'|'secondary'}){
+export async function manageProfileKeyword(input:{profileId:string;referenceId?:string;action:'add'|'edit'|'delete';id?:string;query?:string;priority?:'primary'|'secondary'}){
  await requireUser({allowBidding:true})
- const parsed=z.object({priority:z.enum(['primary','secondary']).optional(),profileId:z.uuid(),action:z.enum(['add','edit','delete']),id:z.uuid().optional(),query:z.string().max(200).optional()}).safeParse(input)
+ const parsed=z.object({priority:z.enum(['primary','secondary']).optional(),profileId:z.uuid(),referenceId:z.uuid().optional(),action:z.enum(['add','edit','delete']),id:z.uuid().optional(),query:z.string().max(200).optional()}).safeParse(input)
  if(!parsed.success)return{error:'Check the profile and keyword and try again.'}
- const {profileId,action,id,query,priority}=parsed.data,db=await createClient()
- const {data,error}=await db.rpc('manage_profile_keyword',{p_profile:profileId,p_action:action,p_keyword:id??null,p_query:query??null,p_priority:priority??null})
+ const {profileId,referenceId,action,id,query,priority}=parsed.data,db=await createClient()
+ const {data,error}=await db.rpc('manage_profile_keyword_and_queue',{p_profile:profileId,p_action:action,p_keyword:id??null,p_query:query??null,p_priority:priority??null,p_reference:referenceId??null})
  if(error)return{error:error.code==='23505'?'This keyword is already tracked for this profile.':error.code==='22023'?error.message:'Could not save profile keywords. Refresh and try again.'}
  revalidatePath('/bidding/rankings');revalidatePath(`/bidding/rankings/${profileId}`)
- return{ok:true,id:data}
+ if(data?.state==='queued')after(async()=>{try{await runVisibilityRefresh()}catch{/* Durable queue retries on the next sync tick. */}})
+ return{ok:true,id:data?.id,state:data?.state}
 }
 
 export async function checkKeyword(input:{keywordId:string;referenceId:string;kind:'ranking'|'demand'}){

@@ -37,6 +37,24 @@ test('check status distinguishes failed attempts from unchecked and explains tim
  assert.equal(state.retryAt,queued.retry_at)
  assert.equal(rankingCheckState({attempt:failed},[queued],'different-keyword').label,'Check failed')
 })
+
+test('new saved checks suppress obsolete queue entries and expired retry messages',()=>{
+ const saved=run('saved','seo','partial','ref','2026-11-03T09:49:00Z')
+ const job={keyword_id:'seo',status:'queued',error:'Previously paused before any search.',retry_at:'2026-11-03T06:32:00Z',requested_at:'2026-11-02T12:50:00Z'}
+ const state=rankingCheckState({run:saved,attempt:saved},[job],'seo',Date.parse('2026-11-03T11:00:00Z'))
+ assert.equal(state.updateLabel,null);assert.equal(state.reason,null);assert.equal(state.retryAt,null)
+ assert.match(state.label,/25 results checked \(partial scan\)/)
+ const fresh=rankingCheckState({run:saved,attempt:saved},[{...job,requested_at:'2026-11-03T10:00:00Z'}],'seo',Date.parse('2026-11-03T11:00:00Z'))
+ assert.equal(fresh.updateLabel,'Fresh check queued');assert.equal(fresh.reason,null);assert.equal(fresh.retryAt,null)
+ assert.match(fresh.label,/partial scan/)
+})
+
+test('explicit fresh requests are not satisfied by a search already running when requested',()=>{
+ const saved={...run('saved','seo','partial','ref','2026-11-03T09:48:00Z'),finished_at:'2026-11-03T09:49:00Z'}
+ const job={keyword_id:'seo',status:'queued',error:null,requested_at:'2026-11-03T09:48:30Z',fresh_required:true}
+ assert.equal(rankingCheckState({run:saved},[job],'seo').updateLabel,'Fresh check queued')
+ assert.equal(rankingCheckState({run:saved},[{...job,fresh_required:false}],'seo').updateLabel,null)
+})
 test('profile overview counts unique organic keywords, excludes other accounts and separates paid matches',()=>{
  const runs=[run('old','seo','complete','ref','2026-10-29T10:00:00Z'),run('new','seo'),run('paid','local'),run('foreign','audit','complete','other')]
  const summary=profileKeywordVisibility('profile','ref',keywords,runs,[observation('old',8),observation('new',4,2),observation('paid',null,3),observation('foreign',1),observation('new',1,null,'someone-else')])

@@ -15,10 +15,11 @@ export function RankingKeywordManager({keywords,disabled=false,onSaved,profileId
   setError('');setMessage('')
   startTransition(async()=>{try{
    const change={action,id,query:action==='add'?query:draft}
-   const response=await (profileId?manageProfileKeyword({...change,profileId,priority:action==='add'?priority:draftPriority}):manageRankingKeyword(change))
+   const response=await (profileId?manageProfileKeyword({...change,profileId,referenceId,priority:action==='add'?priority:draftPriority}):manageRankingKeyword(change))
    if(response.error){setError(response.error);return}
    setQuery('');setPriority('secondary');setEditing(null);setDeleting(null)
-   setMessage(action==='delete'?'Keyword removed from tracking. Saved history is retained.':action==='edit'?'Keyword updated. Earlier results stay with their original search query.':'Keyword added. Run a check when you are ready.')
+   const state='state' in response?response.state:undefined
+   setMessage(action==='delete'?'Keyword removed from tracking. Saved history is retained.':state==='queued'?'Keyword saved. Its first ranking check is queued automatically; no Check click is needed.':state==='saved'?'Keyword saved. Its saved ranking from the last 7 days is ready.':state==='waiting_connection'?'Keyword saved. Its first check will start when this profile is connected and its public link is available.':state==='unchanged'?'Keyword focus updated. Saved rankings are retained.':action==='edit'?'Keyword updated. Earlier results stay with their original search query.':'Default keyword added for newly linked profiles.')
    if(action!=='delete'&&response.id)onSaved?.(response.id)
    router.refresh()
   }catch{setError('Could not confirm the change. Refresh saved results before trying again.')}})
@@ -26,7 +27,7 @@ export function RankingKeywordManager({keywords,disabled=false,onSaved,profileId
  function check(id:string){setError('');setMessage('');startTransition(async()=>{try{const response=await checkKeyword({keywordId:id,referenceId:referenceId??'',kind:'ranking'});if(response.error)setError(response.error);else setMessage(response.note??'Ranking check saved.');router.refresh()}catch{setError('Check could not be confirmed. Refresh saved results before retrying.')}})}
  return <details className="rounded-xl border border-line bg-surface p-4">
   <summary className="cursor-pointer text-sm font-semibold text-action">{profileId?"This profile’s keywords":"Default keywords"} · Add / Edit / Delete <span className="ml-2 font-normal text-soft">({keywords.length} tracked)</span></summary>
-  <p className="mt-3 text-xs leading-5 text-soft">{profileId?'Changes apply only to this profile. Other profiles and historical rankings stay unchanged.':'Defaults for newly connected profiles.'} Changes save in the CRM; adding or editing a keyword does not run an Upwork search. Delete removes it from tracking and keeps saved history.</p>
+  <p className="mt-3 text-xs leading-5 text-soft">{profileId?'New keywords are checked automatically. Valid saved rankings are reused for 7 days; otherwise the first check runs within request limits. Changing Primary/Secondary alone does not run a new search. Changes apply only to this profile.':'Defaults for newly connected profiles; their first checks start automatically when the profile is linked.'} Delete removes a keyword from tracking and keeps saved history.</p>
   {profileId&&<p className="mt-2 text-sm text-soft"><strong>{primaryCount} / 3 Primary keywords selected.</strong> Choose 2–3 main services to focus your title and examples. Secondary keywords describe supporting services; they are still tracked for rankings.</p>}
   {error&&<div className="mt-3" role="alert"><Notice tone="stop">{error}</Notice></div>}
   {message&&<p className="mt-3 text-sm text-soft" role="status">{message}</p>}

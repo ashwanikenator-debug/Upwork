@@ -30,3 +30,14 @@ test('uncached ranking request uses durable queue and schedules worker after res
  assert.equal(networkCalls,0);assert.equal(workerCalls,0);assert.equal(afterCallbacks.length,1)
  await afterCallbacks[0]();assert.equal(workerCalls,1)
 })
+
+for(const state of ['queued','saved','unchanged','waiting_connection'])test(`saving a keyword wires automatic ${state} status without a direct Upwork call`,async()=>{
+ const callbacks:(()=>Promise<void>)[]=[]
+ const client={rpc:async(name:string,args:Record<string,unknown>)=>{assert.equal(name,'manage_profile_keyword_and_queue');assert.equal(args.p_profile,profile);assert.equal(args.p_reference,profile);return{data:{id:keyword,state},error:null}}}
+ const modules:Record<string,unknown>={'zod':{z},'next/cache':{revalidatePath:()=>{}},'next/server':{after:(fn:()=>Promise<void>)=>callbacks.push(fn)},'@/lib/visibility-refresh':{runVisibilityRefresh:async()=>{}},'@/lib/auth':{requireUser:async()=>({id:'owner',role:'owner'})},'@/lib/supabase/server':{createClient:async()=>client},'@/lib/supabase/admin':{},'@/lib/upwork/profiles':{},'@/lib/upwork/mcp-client':{},'@/lib/keyword-rankings':{}}
+ const exports={} as {manageProfileKeyword:(input:unknown)=>Promise<{ok?:boolean;id?:string;state?:string}>}
+ runInNewContext(code,{exports,require:(name:string)=>modules[name],AbortSignal,setTimeout})
+ const result=await exports.manageProfileKeyword({profileId:profile,referenceId:profile,action:'add',query:'SEO Expert'})
+ assert.equal(result.ok,true);assert.equal(result.id,keyword);assert.equal(result.state,state)
+ assert.equal(callbacks.length,state==='queued'?1:0)
+})
