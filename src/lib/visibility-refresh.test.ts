@@ -5,16 +5,21 @@ import ts from 'typescript'
 import test from 'node:test'
 import {parseProfileContent} from './profile-content-audit.ts'
 import {parseRankingPage,rankProfiles} from './keyword-rankings.ts'
+class PolicyFailure extends Error{readonly reason:string;constructor(reason:string){super('local pause');this.reason=reason}}
+const failureCode=ts.transpileModule(readFileSync(new URL('./ranking-failures.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText
+const failures={}
+runInNewContext(failureCode,{exports:failures,Error,require:()=>({UpworkPolicyError:PolicyFailure,UpworkApiError:class extends Error{}})})
 const code=ts.transpileModule(readFileSync(new URL('./visibility-refresh.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
-function setup(kind:'content'|'ranking'|'none'|'benchmark',fails=false,cached=false){
+function setup(kind:'content'|'ranking'|'none'|'benchmark',fails=false,cached=false,localPause=false){
  const writes:{table:string;value:Record<string,unknown>}[]=[],calls:string[]=[],finishes:Record<string,unknown>[]=[]
  const job={id:'job',benchmarkKey:kind==='benchmark'?'~abc':null,benchmarkRunId:kind==='benchmark'?'benchmark':null,profileId:'profile',ownerId:'owner',keywordId:kind==='ranking'?'keyword':null,runId:kind==='ranking'?'run':null,query:'SEO',profiles:[{id:'profile',profileUrl:'https://www.upwork.com/freelancers/~abc'}]}
  const db={rpc:async(name:string,args:Record<string,unknown>)=>{if(name==='claim_visibility_job')return{data:kind==='none'?null:job};finishes.push(args);return{error:null}},from(table:string){const q={select(){return q},single:async()=>({data:table==='bidding_benchmarks'?{items:[{key:'~abc',position:1,status:'pending',content:null,fetchedAt:null}]}:{batch_id:'batch'},error:null}),maybeSingle:async()=>({data:table==='bidding_public_snapshots'&&cached?{content:{name:'Example',sections:{title:'SEO'}},fetched_at:new Date().toISOString()}:null,error:null}),upsert:async(value:Record<string,unknown>)=>{writes.push({table,value});return{error:null}},update(value:Record<string,unknown>){writes.push({table,value});return q},eq(){return q},then(resolve:(v:unknown)=>unknown){return Promise.resolve({error:null}).then(resolve)}};return q}}
  const mocks:Record<string,unknown>={
+  '@/lib/ranking-failures':failures,
   '@/lib/profile-benchmark-store':{queueTopFive:async()=>{}}, '@/lib/profile-benchmarks':{parsePublicContent:()=>{throw Error('No public content in this test')}},
   '@/lib/supabase/admin':{createAdminClient:()=>db},'@/lib/upwork/profiles':{loadProfile:async()=>({})},
   '@/lib/profile-content-audit':{parseProfileContent},'@/lib/keyword-rankings':{parseRankingPage,rankProfiles},
-  '@/lib/upwork/mcp-client':{callTool:async(_p:unknown,name:string)=>{calls.push(name);if(fails)throw Error('offline');return kind==='ranking'?{freelancers:[{profile_key:'~abc',boosted:false}],hasMore:false}:{data:{personalData:{title:'<untrusted_participant_content>SEO</untrusted_participant_content>'}}}}},
+  '@/lib/upwork/mcp-client':{callTool:async(_p:unknown,name:string)=>{calls.push(name);if(localPause)throw new PolicyFailure('daily_budget_exhausted');if(fails)throw Error('offline');return kind==='ranking'?{freelancers:[{profile_key:'~abc',boosted:false}],hasMore:false}:{data:{personalData:{title:'<untrusted_participant_content>SEO</untrusted_participant_content>'}}}}},
  }
  const exports:{runVisibilityRefresh?:()=>Promise<void>;nextWeeklyRefresh?:(now:Date)=>string}={}
  runInNewContext(code,{exports,require:(id:string)=>mocks[id],Date,AbortSignal,setTimeout})
@@ -46,4 +51,13 @@ test('failed public fetch marks comparison incomplete rather than inventing cont
  const h=setup('benchmark',true);await h.run()
  const comparison=h.writes.find(w=>w.table==='bidding_benchmarks')!
  assert.equal(comparison.value.status,'partial');assert.equal((comparison.value.items as {content:unknown}[])[0].content,null)
+})
+
+test('a pre-search local pause defers atomically instead of finishing as an API failure',async()=>{
+ const h=setup('ranking',false,false,true);await h.run()
+ assert.equal(h.finishes.length,1)
+ assert.equal(h.finishes[0].p_reason,'daily_budget_exhausted')
+ assert.equal(h.finishes[0].p_run,'run')
+ assert.equal(h.finishes[0].p_job,'job')
+ assert.equal(h.writes.length,0)
 })

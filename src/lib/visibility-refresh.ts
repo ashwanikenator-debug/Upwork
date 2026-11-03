@@ -5,10 +5,11 @@ import {callTool} from '@/lib/upwork/mcp-client'
 import {parsePublicContent,type BenchmarkItem} from '@/lib/profile-benchmarks'
 import {parseProfileContent} from '@/lib/profile-content-audit'
 import {parseRankingPage,rankProfiles,type SearchResult} from '@/lib/keyword-rankings'
+import {localRankingPause,rankingFailureMessage} from '@/lib/ranking-failures'
 
 export type VisibilityJob={id:string;profileId:string;ownerId:string;keywordId:string|null;runId:string|null;query:string|null;benchmarkKey?:string|null;benchmarkRunId?:string|null;profiles:{id:string;profileUrl?:string|null}[]}
 export type VisibilityBatch={id:string;profile_id:string;requested_by:string|null;cycle:string|null;created_at:string;priority_at?:string|null;force_refresh?:boolean}
-export type VisibilityQueueJob={id:string;batch_id:string;keyword_id:string|null;benchmark_key?:string|null;benchmark_run_id?:string|null;status:string;started_at:string|null;finished_at:string|null;error:string|null}
+export type VisibilityQueueJob={id:string;batch_id:string;keyword_id:string|null;benchmark_key?:string|null;benchmark_run_id?:string|null;status:string;started_at:string|null;finished_at:string|null;error:string|null;retry_at?:string|null}
 
 export function nextWeeklyRefresh(now=new Date()){
  const local=new Date(now.getTime()+330*60_000),day=local.getUTCDay()
@@ -75,7 +76,15 @@ export async function runVisibilityRefresh(){
     offset=parsed.nextOffset
    }
   }
- }catch{message='Upwork did not return a complete update. Previous saved data is retained.'}
+ }catch(error){
+  const pause=localRankingPause(error)
+  if(job.runId&&job.keywordId&&!rows.length&&pause){
+   const deferred=await db.rpc('defer_bidding_ranking',{p_run:job.runId,p_job:job.id,p_reason:pause})
+   if(deferred.error)throw Error('Could not save automatic ranking retry')
+   return
+  }
+  message=rankingFailureMessage(error)
+ }
  const status=complete?'complete':rows.length?'partial':'failed'
  if(!complete)message??='Search coverage is incomplete. Previous complete results are retained.'
  if(job.runId){

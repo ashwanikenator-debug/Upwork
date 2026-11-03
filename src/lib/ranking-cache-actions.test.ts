@@ -8,12 +8,25 @@ const code=ts.transpileModule(readFileSync(new URL('../app/bidding/rankings/acti
 const profile='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',keyword='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 for(const status of ['complete','partial'])test(`cached ${status} ranking action never loads OAuth or calls Upwork`,async()=>{
  let externalCalls=0
- const client={rpc:async(name:string)=>({data:name==='bidding_tracker_options'?{profiles:[{id:profile,connected:true}]}:'saved-run',error:null}),from:()=>({select(){return this},eq(){return this},single:async()=>({data:{query:'SEO Expert'},error:null})})}
+ const client={rpc:async(name:string)=>({data:name==='request_keyword_ranking'?{state:'saved',runId:'saved-run'}:null,error:null})}
  const admin={from:()=>({select(){return this},eq(){return this},single:async()=>({data:{status,finished_at:'2026-11-02T00:00:00Z'},error:null})})}
  const forbidden=async()=>{externalCalls++;throw Error('Unexpected external work')}
- const modules:Record<string,unknown>={'zod':{z},'next/cache':{revalidatePath:()=>{}},'@/lib/auth':{requireUser:async()=>({id:'owner',role:'owner'})},'@/lib/supabase/server':{createClient:async()=>client},'@/lib/supabase/admin':{createAdminClient:()=>admin},'@/lib/upwork/profiles':{loadProfile:forbidden},'@/lib/upwork/mcp-client':{callTool:forbidden},'@/lib/profile-benchmark-store':{queueTopFive:forbidden},'@/lib/keyword-rankings':{}}
+ const modules:Record<string,unknown>={'zod':{z},'next/cache':{revalidatePath:()=>{}},'next/server':{after:forbidden},'@/lib/visibility-refresh':{runVisibilityRefresh:forbidden},'@/lib/auth':{requireUser:async()=>({id:'owner',role:'owner'})},'@/lib/supabase/server':{createClient:async()=>client},'@/lib/supabase/admin':{createAdminClient:()=>admin},'@/lib/upwork/profiles':{loadProfile:forbidden},'@/lib/upwork/mcp-client':{callTool:forbidden},'@/lib/keyword-rankings':{}}
  const exports={} as {checkKeyword:(input:unknown)=>Promise<{ok?:boolean;note?:string}>}
  runInNewContext(code,{exports,require:(name:string)=>modules[name],AbortSignal,setTimeout})
  const result=await exports.checkKeyword({keywordId:keyword,referenceId:profile,kind:'ranking'})
  assert.equal(result.ok,true);assert.match(result.note!,/No new Upwork search/);assert.equal(externalCalls,0)
+})
+
+test('uncached ranking request uses durable queue and schedules worker after response',async()=>{
+ let networkCalls=0,workerCalls=0
+ const afterCallbacks:(()=>Promise<void>)[]=[]
+ const client={rpc:async(name:string)=>{assert.equal(name,'request_keyword_ranking');return{data:{state:'queued',jobId:'one-job'},error:null}}}
+ const modules:Record<string,unknown>={'zod':{z},'next/cache':{revalidatePath:()=>{}},'next/server':{after:(fn:()=>Promise<void>)=>afterCallbacks.push(fn)},'@/lib/visibility-refresh':{runVisibilityRefresh:async()=>{workerCalls++}},'@/lib/auth':{requireUser:async()=>({id:'owner',role:'owner'})},'@/lib/supabase/server':{createClient:async()=>client},'@/lib/supabase/admin':{createAdminClient:()=>{networkCalls++;throw Error('Unexpected direct work')}},'@/lib/upwork/profiles':{},'@/lib/upwork/mcp-client':{},'@/lib/keyword-rankings':{}}
+ const exports={} as {checkKeyword:(input:unknown)=>Promise<{ok?:boolean;note?:string}>}
+ runInNewContext(code,{exports,require:(name:string)=>modules[name],AbortSignal,setTimeout})
+ const result=await exports.checkKeyword({keywordId:keyword,referenceId:profile,kind:'ranking'})
+ assert.equal(result.ok,true);assert.match(result.note!,/queued with priority/)
+ assert.equal(networkCalls,0);assert.equal(workerCalls,0);assert.equal(afterCallbacks.length,1)
+ await afterCallbacks[0]();assert.equal(workerCalls,1)
 })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {keywordCheckSummary,savedRankingReference,profileKey,parseRankingPage,rankProfiles,positionChange,parseDemandPage,countDemand} from './keyword-rankings.ts'
+import {rankingCheckState,keywordCheckSummary,savedRankingReference,profileKey,parseRankingPage,rankProfiles,positionChange,parseDemandPage,countDemand} from './keyword-rankings.ts'
 test('organic positions exclude paid placements, same profile can appear in both',()=>{
  const results=rankProfiles([{id:'a',profileUrl:'https://www.upwork.com/freelancers/~abc'},{id:'b',profileUrl:'https://www.upwork.com/freelancers/~missing'},{id:'c',profileUrl:null}],[{profile_key:'~abc',boosted:true},{profile_key:'~other',boosted:false},{profile_key:'~abc',boosted:false}],true)
  assert.equal(results[0].organic_position,2);assert.equal(results[0].result_position,3);assert.equal(results[0].boosted_position,1)
@@ -25,6 +25,18 @@ import {profileKeywordVisibility,type RankingKeyword,type RankingRun,type Rankin
 const keywords:RankingKeyword[]=['seo','local','audit'].map(id=>({id,query:id,active:true,created_at:'2026-10-01'}))
 const run=(id:string,keyword_id:string,status:RankingRun['status']='complete',reference_profile_id='ref',started_at='2026-10-30T10:00:00Z'):RankingRun=>({id,keyword_id,status,reference_profile_id,kind:'ranking',started_at,finished_at:started_at,checked_count:25,organic_checked:25,error:null,window_start:null,window_end:null,job_count:null})
 const observation=(run_id:string,organic_position:number|null,boosted_position:number|null=null,profile_id='profile'):RankingResult=>({run_id,profile_id,organic_position,boosted_position,result_position:organic_position,status:organic_position!==null||boosted_position!==null?'found':'not_found'})
+
+test('check status distinguishes failed attempts from unchecked and explains timed automatic retry',()=>{
+ const failed={...run('failed','seo','failed'),error:'Search could not be verified.'}
+ assert.equal(rankingCheckState({attempt:failed},[],'seo').label,'Check failed')
+ assert.equal(rankingCheckState({},[],'seo').label,'Not checked')
+ const queued={keyword_id:'seo',status:'queued',error:'Request budget paused.',retry_at:'2026-11-04T00:00:00Z'}
+ const state=rankingCheckState({attempt:failed},[queued],'seo',Date.parse('2026-11-03T12:00:00Z'))
+ assert.equal(state.label,'Paused · automatic retry')
+ assert.equal(state.reason,queued.error)
+ assert.equal(state.retryAt,queued.retry_at)
+ assert.equal(rankingCheckState({attempt:failed},[queued],'different-keyword').label,'Check failed')
+})
 test('profile overview counts unique organic keywords, excludes other accounts and separates paid matches',()=>{
  const runs=[run('old','seo','complete','ref','2026-10-29T10:00:00Z'),run('new','seo'),run('paid','local'),run('foreign','audit','complete','other')]
  const summary=profileKeywordVisibility('profile','ref',keywords,runs,[observation('old',8),observation('new',4,2),observation('paid',null,3),observation('foreign',1),observation('new',1,null,'someone-else')])

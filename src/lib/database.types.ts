@@ -651,6 +651,8 @@ export type Database = {
       manage_bidding_keyword: {Args:{p_action:string;p_keyword:string|null;p_query:string|null};Returns:string}
       start_bidding_ranking: {Args:{p_keyword:string;p_reference:string;p_kind:string;p_force?:boolean};Returns:string}
       finish_bidding_ranking: {Args:{p_run:string;p_status:string;p_checked:number;p_organic:number;p_error:string|null;p_jobs:number|null;p_results:import('./keyword-rankings').RankingResult[]};Returns:undefined}
+      request_keyword_ranking: {Args:{p_keyword:string;p_reference:string};Returns:{state:'saved'|'queued';runId?:string;jobId?:string;retryAt?:string|null}}
+      defer_bidding_ranking: {Args:{p_run:string;p_job:string;p_reason:string};Returns:string}
       has_bidding_chat_access: { Args: Record<string, never>; Returns: boolean }
       can_connect_bidding_profile: {Args:Record<string,never>;Returns:boolean}
       store_bidding_profile: {Args:{p_actor:string;p_data:Record<string,unknown>};Returns:string}

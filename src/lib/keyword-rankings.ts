@@ -1,7 +1,15 @@
 export type RankingKeyword={id:string;query:string;active:boolean;created_at:string;is_default?:boolean;priority?:'primary'|'secondary'}
-export type RankingRun={id:string;keyword_id:string;reference_profile_id:string;kind:'ranking'|'demand';started_at:string;finished_at:string|null;status:'running'|'complete'|'partial'|'failed';checked_count:number;organic_checked:number;error:string|null;window_start:string|null;window_end:string|null;job_count:number|null}
+export type RankingRun={id:string;keyword_id:string;reference_profile_id:string;kind:'ranking'|'demand';started_at:string;finished_at:string|null;status:'running'|'complete'|'partial'|'failed';checked_count:number;organic_checked:number;error:string|null;window_start:string|null;window_end:string|null;job_count:number|null;local_refusal?:boolean}
 export type RankingResult={run_id:string;profile_id:string;organic_position:number|null;result_position:number|null;boosted_position:number|null;status:'found'|'not_found'|'incomplete'|'identity_missing'}
 export type SearchResult={profile_key:string;boosted:boolean}
+export function rankingCheckState(row:{run?:RankingRun;attempt?:RankingRun;result?:RankingResult},jobs:{keyword_id:string|null;status:string;error:string|null;retry_at?:string|null}[],keywordId:string,now=Date.now()){
+ const pending=jobs.find(j=>j.keyword_id===keywordId&&['running','queued'].includes(j.status))
+ const retryAt=pending?.retry_at??null
+ const reason=pending?.error??(row.attempt?.status==='failed'?row.attempt.error:null)
+ const paused=pending?.status==='queued'&&!!retryAt&&Date.parse(retryAt)>now
+ const label=row.result?.status==='identity_missing'?'Profile identity unavailable':row.result?.status==='not_found'?`Not found in ${row.run?.checked_count} checked results`:pending?.status==='running'?'Checking now':paused?'Paused · automatic retry':pending?'Queued':row.run?'Coverage incomplete':row.attempt?.local_refusal?'Paused before search':row.attempt?.status==='failed'?'Check failed':'Not checked'
+ return{label,reason,retryAt}
+}
 /** One observation per keyword, from one reference account. Paid-only hits do not count as organic rankings. */
 export function profileKeywordVisibility(profileId:string,referenceId:string,keywords:RankingKeyword[],runs:RankingRun[],results:RankingResult[]){
  const scoped=runs.filter(r=>r.reference_profile_id===referenceId&&r.kind==='ranking').sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))
