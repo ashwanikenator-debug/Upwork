@@ -54,3 +54,32 @@ do $$ begin
  raise exception 'FAIL unrelated bidder queued a keyword';
 exception when insufficient_privilege then raise notice 'PASS auto check preserves keyword permissions';end $$;
 rollback;
+
+-- Exercise the worker, not just enqueueing: this keyword belongs only to a
+-- target profile, while the search account has a different keyword list.
+begin;
+reset role;
+set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+select id as shared_reference from public.upwork_profiles where revoked_at is null order by label,id limit 1 \gset
+update public.upwork_profiles set public_profile_url='https://www.upwork.com/freelancers/~scope2' where id='aaaaaaaa-0000-0000-0000-000000000002';
+update public.bidding_visibility_jobs set status='cancelled' where status in ('queued','running');
+set local role authenticated;
+select public.manage_profile_keyword_and_queue('aaaaaaaa-0000-0000-0000-000000000002','add',null,'Target exclusive keyword','secondary',:'shared_reference') as exclusive \gset
+reset role;
+select pg_temp.check('search account does not inherit target keywords',
+ exists(select 1 from public.bidding_profile_keywords where profile_id=:'shared_reference' and keyword_id=(:'exclusive'::jsonb->>'id')::uuid),false);
+select public.claim_visibility_job() as initial_claim \gset
+select pg_temp.check('worker runs a new keyword belonging only to another target',
+ (:'initial_claim'::jsonb->>'id')::uuid,(:'exclusive'::jsonb->>'jobId')::uuid);
+select public.finish_bidding_ranking((:'initial_claim'::jsonb->>'runId')::uuid,'partial',25,25,null,null,
+ jsonb_build_array(jsonb_build_object('profile_id','aaaaaaaa-0000-0000-0000-000000000002','organic_position',8,'status','found')));
+update public.bidding_visibility_jobs set status='queued' where id=(:'exclusive'::jsonb->>'jobId')::uuid;
+select pg_temp.check('target scoped job can settle from its shared account cache',public.settle_cached_ranking_jobs(),1);
+-- Removing all requesting targets cancels their stale request, without changing
+-- the reference account's own tracking list.
+update public.bidding_visibility_jobs set status='queued' where id=(:'exclusive'::jsonb->>'jobId')::uuid;
+delete from public.bidding_profile_keywords where profile_id='aaaaaaaa-0000-0000-0000-000000000002' and keyword_id=(:'exclusive'::jsonb->>'id')::uuid;
+select public.claim_visibility_job();
+select pg_temp.check('removed target keyword cancels the automatic request',
+ (select status from public.bidding_visibility_jobs where id=(:'exclusive'::jsonb->>'jobId')::uuid),'cancelled'::text);
+rollback;

@@ -74,3 +74,5 @@ Requested on 3 November 2026; explicitly deferred until automatic first checks a
 - Upwork fetches follow the enabled task's schedule and existing permissions, request budgets, cooldowns and queue deduplication. Merely viewing or editing the controls must not make an Upwork call.
 - Distinguish content refresh, keyword ranking checks and other existing sync tasks; disabling a task must not delete saved data or silently disable unrelated services.
 - Preserve existing behavior until this follow-up is implemented and verified. The owner requested saving this specification first and completing automatic initial checks before building these controls.
+
+Automatic first-check jobs retain their requesting profile IDs. A shared search account does not need the same keyword list as the target profile; removing a keyword cancels its request only when no requesting target or the search account still tracks it. The worker-claim regression test covers a target-only keyword, cache settlement, and cancellation after removal.
