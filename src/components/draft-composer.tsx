@@ -1,8 +1,9 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 
-import { createDraft } from '@/app/inbox/draft-actions'
+import { submitApprovalDraft } from '@/lib/submit-approval-draft'
 import { MessageEditor } from '@/components/message-editor'
 import { ReplyQuotePreview, useReplyQuote } from '@/components/reply-quote'
 import { replyWithQuote } from '@/lib/reply-quote'
@@ -31,6 +32,7 @@ export function DraftComposer({
   reason: string
   clientMentions?: ClientMention[]
 }) {
+  const router = useRouter()
   const [body, setBody] = useState('')
   const [note, setNote] = useState('')
   const [ownerId, setOwnerId] = useState(approvers[0]?.id ?? '')
@@ -104,7 +106,7 @@ export function DraftComposer({
     startTransition(async () => {
       try {
         let result
-        try { result = await createDraft({ roomId, ownerId, body: replyBody, note, requestId: requestId.current!, files: attachments.files.map(({name,type,size,base64}) => ({name,type,size,base64})) }) }
+        try { result = await submitApprovalDraft({ roomId, ownerId, body: replyBody, note, requestId: requestId.current!, files: attachments.files.map(({name,type,size,base64}) => ({name,type,size,base64})) }) }
         catch { setError('Could not confirm submission. Your draft and files are still here; retry to check the same submission.'); return }
         if (result?.error) {
           setError(result.error)
@@ -116,6 +118,7 @@ export function DraftComposer({
         attachments.clear()
         requestId.current = null
         quoteState?.setQuote(null)
+        router.refresh()
       } finally {
         quoteState?.setBusy(false)
       }

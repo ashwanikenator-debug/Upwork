@@ -4,7 +4,9 @@ const nextConfig: NextConfig = {
   // Emits .next/standalone with only the files the server needs, so the
   // runtime image does not carry node_modules or build tooling.
   output: 'standalone',
-  experimental: { serverActions: { bodySizeLimit: '50mb' } },
+  // Both the stable draft endpoint and existing actions carry five 7 MB
+  // attachments as base64. Proxy must retain the whole body before routing it.
+  experimental: { proxyClientMaxBodySize: '50mb', serverActions: { bodySizeLimit: '50mb' } },
 
   async headers() {
     return [
