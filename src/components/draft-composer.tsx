@@ -4,6 +4,8 @@ import { useRef, useState, useTransition } from 'react'
 
 import { createDraft } from '@/app/inbox/draft-actions'
 import { MessageEditor } from '@/components/message-editor'
+import { ReplyQuotePreview, useReplyQuote } from '@/components/reply-quote'
+import { replyWithQuote } from '@/lib/reply-quote'
 import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
 import type { ClientMention } from '@/lib/client-mentions'
 
@@ -37,6 +39,7 @@ export function DraftComposer({
   const [pending, startTransition] = useTransition()
 
   const attachments = useAttachments()
+  const quoteState = useReplyQuote()
   const [reading, setReading] = useState(false)
   const readingRef = useRef(false)
   const requestId = useRef<string | null>(null)
@@ -50,7 +53,8 @@ export function DraftComposer({
     finally { readingRef.current = false; setReading(false) }
   }
 
-  const length = body.trim().length
+  const replyBody = replyWithQuote(body, quoteState?.quote ?? null)
+  const length = replyBody.trim().length
   const overLimit = length > MESSAGE_MAX_LENGTH
 
   if (approvers.length === 0) {
@@ -65,7 +69,7 @@ export function DraftComposer({
     )
   }
 
-  if (sent) {
+  if (sent && !quoteState?.quote && !body.trim() && !note.trim() && attachments.files.length === 0) {
     return (
       <div className="rounded-[--radius] border bg-surface p-4 text-sm">
         <p className="font-medium text-ok">Sent for approval</p>
@@ -92,19 +96,29 @@ export function DraftComposer({
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || readingRef.current || tooLarge || overLimit || length === 0 || !ownerId) return
+    if (pending || quoteState?.busy || readingRef.current || tooLarge || overLimit || body.trim().length === 0 || !ownerId) return
     setError(null)
     requestId.current ??= crypto.randomUUID()
+    quoteState?.setBusy(true)
 
     startTransition(async () => {
-      let result
-      try { result = await createDraft({ roomId, ownerId, body, note, requestId: requestId.current!, files: attachments.files.map(({name,type,size,base64}) => ({name,type,size,base64})) }) }
-      catch { setError('Could not confirm submission. Your draft and files are still here; retry to check the same submission.'); return }
-      if (result?.error) {
-        setError(result.error)
-        return
+      try {
+        let result
+        try { result = await createDraft({ roomId, ownerId, body: replyBody, note, requestId: requestId.current!, files: attachments.files.map(({name,type,size,base64}) => ({name,type,size,base64})) }) }
+        catch { setError('Could not confirm submission. Your draft and files are still here; retry to check the same submission.'); return }
+        if (result?.error) {
+          setError(result.error)
+          return
+        }
+        setSent(true)
+        setBody('')
+        setNote('')
+        attachments.clear()
+        requestId.current = null
+        quoteState?.setQuote(null)
+      } finally {
+        quoteState?.setBusy(false)
       }
-      setSent(true)
     })
   }
 
@@ -118,7 +132,9 @@ export function DraftComposer({
         until they approve it.
       </p>
 
+      <ReplyQuotePreview editorId={`draft-reply-editor-${roomId}`} />
       <MessageEditor
+        id={`draft-reply-editor-${roomId}`}
         clientMentions={clientMentions}
         value={body}
         onChange={setBody}
@@ -169,7 +185,7 @@ export function DraftComposer({
 
         <button
           type="submit"
-          disabled={pending || reading || tooLarge || length === 0 || overLimit}
+          disabled={pending || reading || tooLarge || body.trim().length === 0 || overLimit}
           className="rounded-[--radius-sm] bg-action px-3.5 py-2 text-sm font-medium text-action-ink disabled:opacity-50"
         >
           {pending ? 'Sending…' : 'Send for approval'}

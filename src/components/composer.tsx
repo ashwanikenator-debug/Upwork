@@ -10,6 +10,8 @@ import {
 } from '@/components/attachment-picker'
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { MessageEditor } from '@/components/message-editor'
+import { ReplyQuotePreview, useReplyQuote } from '@/components/reply-quote'
+import { replyWithQuote } from '@/lib/reply-quote'
 import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
 import type { ClientMention } from '@/lib/client-mentions'
 
@@ -62,48 +64,58 @@ export function Composer({
   const [pending, startTransition] = useTransition()
   const [dragging, setDragging] = useState(false)
   const attachments = useAttachments()
+  const quoteState = useReplyQuote()
 
   const isNote = mode === 'note'
   const limit = isNote ? NOTE_MAX_LENGTH : MESSAGE_MAX_LENGTH
-  const length = body.trim().length
+  const replyBody = isNote ? body : replyWithQuote(body, quoteState?.quote ?? null)
+  const length = replyBody.trim().length
   const overLimit = length > limit
   // A screenshot with no caption is a perfectly good message.
-  const hasSomething = length > 0 || (!isNote && attachments.files.length > 0)
+  const hasSomething = body.trim().length > 0 || (!isNote && attachments.files.length > 0)
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (overLimit || !hasSomething) return
+    if (pending || quoteState?.busy || overLimit || !hasSomething) return
     setError(null)
     setSaved(null)
+    quoteState?.setBusy(true)
 
     startTransition(async () => {
-      const result = isNote
-        ? await addNote(roomId, body)
-        : await sendReply(
-            roomId,
-            body,
-            attachments.files.map((f) => ({
-              name: f.name,
-              type: f.type,
-              size: f.size,
-              base64: f.base64,
-            })),
-          )
+      try {
+        const result = isNote
+          ? await addNote(roomId, body)
+          : await sendReply(
+              roomId,
+              replyBody,
+              attachments.files.map((f) => ({
+                name: f.name,
+                type: f.type,
+                size: f.size,
+                base64: f.base64,
+              })),
+            )
 
-      if (result?.error) {
-        setError(result.error)
-        return
+        if (result?.error) {
+          setError(result.error)
+          return
+        }
+        setBody('')
+        quoteState?.setQuote(null)
+        const sentCount = attachments.files.length
+        attachments.clear()
+        setSaved(
+          isNote
+            ? 'Note saved. Only the team can see it.'
+            : sentCount > 0
+              ? `Reply sent with ${sentCount} file${sentCount === 1 ? '' : 's'}.`
+              : 'Reply sent.',
+        )
+      } catch {
+        setError('Could not confirm delivery. Check the conversation before retrying. Your draft text and files are retained.')
+      } finally {
+        quoteState?.setBusy(false)
       }
-      setBody('')
-      const sentCount = attachments.files.length
-      attachments.clear()
-      setSaved(
-        isNote
-          ? 'Note saved. Only the team can see it.'
-          : sentCount > 0
-            ? `Reply sent with ${sentCount} file${sentCount === 1 ? '' : 's'}.`
-            : 'Reply sent.',
-      )
     })
   }
 
@@ -164,7 +176,10 @@ export function Composer({
         />
       )}
 
+      {isNote && quoteState?.quote && <p className="my-3 text-xs text-soft">A message is selected for quoting. <button type="button" disabled={pending} className="underline" onClick={() => setMode('reply')}>Switch to Reply to use it</button></p>}
+      {!isNote && <ReplyQuotePreview editorId={`reply-editor-${roomId}`} />}
       <MessageEditor
+        id={`reply-editor-${roomId}`}
         clientMentions={isNote ? undefined : clientMentions}
         value={body}
         onChange={setBody}
@@ -192,7 +207,7 @@ export function Composer({
           <button
             type="button"
             onClick={() => canSend && setMode('reply')}
-            disabled={!canSend}
+            disabled={pending || !canSend}
             title={canSend ? undefined : (blockedReason ?? 'You cannot reply here')}
             aria-pressed={!isNote}
             className={`px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
@@ -203,7 +218,8 @@ export function Composer({
           </button>
           <button
             type="button"
-            onClick={() => setMode('note')}
+            onClick={() => { quoteState?.setQuote(null); setMode('note') }}
+            disabled={pending}
             aria-pressed={isNote}
             className={`px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
               isNote ? 'bg-ink text-paper' : 'text-faint hover:text-soft'

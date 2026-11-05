@@ -1,4 +1,5 @@
 import { CorrectDirection } from '@/components/correct-direction'
+import { QuoteMessageButton } from '@/components/reply-quote'
 import { MessageText } from '@/components/message-text'
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { formatDateTime } from '@/lib/format'
@@ -226,6 +227,7 @@ function MessageRow({
         )}
 
         <span className="tabular">· {formatDateTime(message.sent_at, '')}</span>
+        {!readOnly && text && <QuoteMessageButton quote={{storyId: message.story_id, author: message.author_name || (mine ? actingProfile?.label || 'Your team' : unknown ? 'Message' : clientName), body: text}} />}
       </p>
     </div>
   )

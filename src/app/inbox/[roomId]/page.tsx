@@ -10,6 +10,7 @@ import { ContractBadge, ContractSummary } from '@/components/contract-summary'
 import { ContractStatusBadge } from '@/components/contract-status-badge'
 import { DetailsSheet } from '@/components/details-sheet'
 import { DraftComposer } from '@/components/draft-composer'
+import { ReplyQuoteProvider } from '@/components/reply-quote'
 import { FollowUp } from '@/components/follow-up'
 import { JobPost } from '@/components/job-post'
 import { ConversationList } from '@/components/conversation-list'
@@ -398,6 +399,7 @@ export default async function ThreadPage({
             </p>
           )}
 
+          <ReplyQuoteProvider key={roomId} enabled={Boolean(!routing?.secondaryOnly && (canSend || (requiresApproval && canDraft)))}>
           {/* The stream scrolls; the header above and the composer below stay
               put however long the conversation runs. */}
           {/* No overflow here: MessageScroller owns the scrolling viewport, and
@@ -461,6 +463,7 @@ export default async function ThreadPage({
               When Upwork provides no sender, the message stays neutral until its sender is confirmed.
             </p>
           </div>
+          </ReplyQuoteProvider>
         </div>
 
         {/* Context. First column to go when the viewport narrows — you can work

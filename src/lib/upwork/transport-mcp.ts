@@ -274,11 +274,14 @@ export class McpTransport implements UpworkTransport {
   ): Promise<UploadedFile[]> {
     if (files.length === 0) return []
 
+    const signal = AbortSignal.timeout(45_000)
+    const interactive = { priority: 'interactive' as const, signal }
+
     const started = await callTool(user, 'start_attachment_upload', 'upload', {
       context: 'messages',
       room_id: roomId,
       reason: 'Attached to a reply sent from the agency portal',
-    }, { priority: 'interactive' })
+    }, interactive)
 
     const asText = typeof started === 'string' ? started : JSON.stringify(started ?? '')
     const taskId =
@@ -297,23 +300,30 @@ export class McpTransport implements UpworkTransport {
     await callToolRaw(user, 'store_uploaded_files', {
       task_id: taskId,
       files: files.map((f) => ({ name: f.name, type: f.type, size: f.size, data: f.base64 })),
-    })
+    }, interactive)
 
-    const status = await callTool(user, 'get_upload_status', 'get', { task_id: taskId })
-    const ready = arr(asRecord(status).files).map(asRecord)
-
-    const uploaded = ready
-      .filter((f) => str(f.status) === 'done' && str(f.file_uid))
-      .map((f): UploadedFile => ({
-        fileId: str(f.file_uid)!,
-        fileName: str(f.name) ?? 'attachment',
-        imageId: str(f.image_id),
-        contentType: str(f.content_type),
-        size: num(f.size),
+    let uploaded: UploadedFile[] = []
+    // Processing can complete at different times for files in the same batch.
+    // Read status again without uploading or sending the batch a second time.
+    for (let attempt = 0; attempt < 8; attempt++) {
+      signal.throwIfAborted()
+      const status = await callTool(user, 'get_upload_status', 'get', { task_id: taskId }, interactive)
+      const ready = arr(asRecord(status).files).map(asRecord)
+      if (ready.some(file => ['failed', 'error', 'rejected', 'cancelled'].includes(String(file.status).toLowerCase()))) {
+        throw new UpworkApiError('An attachment failed to process. No message was sent. Keep the files and retry the full batch.', null, true)
+      }
+      uploaded = ready.filter(file => str(file.status) === 'done' && str(file.file_uid)).map((file): UploadedFile => ({
+        fileId: str(file.file_uid)!,
+        fileName: str(file.name) ?? 'attachment',
+        imageId: str(file.image_id),
+        contentType: str(file.content_type),
+        size: num(file.size),
       }))
-
-    if (uploaded.length === 0) {
-      throw new UpworkApiError('Upwork accepted the files but reported none ready.', null, true)
+      if (ready.length === files.length && uploaded.length === files.length && new Set(uploaded.map(file => file.fileId)).size === files.length) break
+      if (attempt === 7) {
+        throw new UpworkApiError(`Upwork did not return a complete, verifiable batch of ${files.length} attachments. No message was sent. Keep the files and retry the full batch.`, null, true)
+      }
+      await new Promise(resolve => setTimeout(resolve, 3000))
     }
 
     // Confirm now wants the same context as the session that produced the
@@ -325,7 +335,7 @@ export class McpTransport implements UpworkTransport {
       context: 'messages',
       room_id: roomId,
       file_ids: uploaded.map((f) => f.fileId),
-    })
+    }, interactive)
 
     return uploaded
   }
