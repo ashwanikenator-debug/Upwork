@@ -26,7 +26,7 @@ export default async function BiddingAutomationsPage(){
    <div className="overflow-x-auto"><table className="w-full min-w-[580px] text-left text-sm"><thead><tr><th className="p-3">Rule</th><th className="p-3">When it runs</th><th className="p-3">What it does</th></tr></thead><tbody>{[
     ['Saved keyword rankings','Reused for 7 days per keyword + search account','Opening reports does not search. A scheduled update or explicit Fetch latest may request a fresh observation sooner.'],
     ['Fetch latest content & rankings','Only when a manager or owner requests it','Manual requests remain available when automatic tasks are off; request budgets and cooldowns still apply.'],
-    ['Bidding report / Person report','When opened or Refresh report is selected','Reads saved imports and recorded work. A separate daily report-import schedule is not configured.'],
+    ['Bidding report / Person report','When opened or Refresh report is selected','Reads retained records. Saved bidding report update above controls the daily saved-data query; it does not request a full Upwork history import.'],
     ['Job demand search','Only when an owner selects Check keyword','No recurring demand-search schedule is configured.'],
     ['Content-only manual update','At most once per 24 hours; unsuccessful attempts may retry after 5 minutes','A safeguard on the separate manual update action, not an automatic schedule.'],
     ['Queue retries','When a request slot is available','Automatic waiting inside existing API limits; turning off an automatic task pauses its queued work. Running requests may finish.'],

@@ -53,13 +53,21 @@ export async function POST(request: NextRequest) {
   const startedAt = Date.now()
 
   try {
+    // Daily saved-data work has no upstream budget dependency. Run before the
+    // inbox fetch so a slow/rate-limited Upwork request cannot hold it back.
+    try{
+      const reportRefresh=await createAdminClient().rpc('run_due_bidding_report',{})
+      if(reportRefresh.error)throw Error('Report schedule unavailable')
+    }catch{await logActivity({actorId:null,action:'bidding.report_schedule_failed',succeeded:false,error:'Scheduled saved-data report update unavailable. Existing records retained.'})}
     const result = await syncAllProfiles('background')
 
     // Preserve already fetched proposal/contract facts for bidding reports.
     // No additional Upwork requests, and never claim a full historical scan.
     if(result.proposals>0 || result.contracts>0){
-      const {error}=await createAdminClient().rpc('refresh_bidding_saved_facts',{})
-      if(error)await logActivity({actorId:null,action:'bidding.saved_facts_failed',succeeded:false,error:'Saved bidding observations could not be updated. Existing reports retained.'})
+      try{
+        const {error}=await createAdminClient().rpc('refresh_bidding_saved_facts',{})
+        if(error)throw Error('Report observations unavailable')
+      }catch{await logActivity({actorId:null,action:'bidding.saved_facts_failed',succeeded:false,error:'Saved bidding observations could not be updated. Existing reports retained.'})}
     }
 
     // Enforce the cache ceiling on the same tick; it costs no API calls.

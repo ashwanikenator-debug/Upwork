@@ -8,6 +8,7 @@ import {createClient} from '@/lib/supabase/server'
 import {indiaDate,reportFiltersSchema} from '@/lib/bidding-reports'
 import {conversionSummary,observedConversionRate} from '@/lib/bidding-conversions'
 import {observedActivityCount} from '@/lib/bidding-report-availability'
+import {AUTOMATION_FREQUENCIES} from '@/lib/bidding-automations'
 
 type Params={from?:string;to?:string;profile?:string;page?:string}
 const sourceName={bid:'Bid',direct_enquiry:'Direct message',invitation:'Invitation'}
@@ -20,7 +21,7 @@ export default async function BiddingReportsPage({searchParams}:{searchParams:Pr
  const page=Number(params.page??'1')
  if(!parsed.success||!Number.isInteger(page)||page<1||page>1001)return <AppShell user={user} area="bidding"><PageHead title="Bidding report"/><Notice tone="stop">Choose valid dates and a range of up to 366 days. <Link href="/bidding/reports" className="underline">Reset filters</Link>.</Notice></AppShell>
  const f=parsed.data,db=await createClient()
- const [options,result,connects,conversions]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.rpc('bidding_upwork_report',{p_from:f.from,p_to:f.to,p_profile:f.profile,p_offset:(page-1)*100}),db.rpc('bidding_connects_report',{p_from:f.from,p_to:f.to,p_profile:f.profile}),db.rpc('bidding_conversion_report',{p_from:f.from,p_to:f.to,p_profile:f.profile})])
+ const [options,result,connects,conversions,schedule]=await Promise.all([db.rpc('bidding_tracker_options',{}),db.rpc('bidding_upwork_report',{p_from:f.from,p_to:f.to,p_profile:f.profile,p_offset:(page-1)*100}),db.rpc('bidding_connects_report',{p_from:f.from,p_to:f.to,p_profile:f.profile}),db.rpc('bidding_conversion_report',{p_from:f.from,p_to:f.to,p_profile:f.profile}),user.role==='owner'?db.from('bidding_automations').select('enabled,cadence,local_time,next_run_at,last_queued_at,last_note').eq('key','report_facts').maybeSingle():Promise.resolve({data:null,error:null})])
  if(options.error||result.error||!options.data||!result.data)return <AppShell user={user} area="bidding"><PageHead title="Bidding report"/><Notice tone="stop">The activity report could not load. No totals are shown until the request succeeds. <Link href="/bidding/reports" className="underline">Try again</Link>.</Notice></AppShell>
  const report=result.data,profiles=options.data.profiles.filter(p=>!f.profile||p.id===f.profile)
  const name=(id:string)=>{const p=options.data!.profiles.find(p=>p.id===id);return p?`${p.label}${p.username?` · ${p.username}`:''}`:'Profile'}
@@ -47,6 +48,7 @@ export default async function BiddingReportsPage({searchParams}:{searchParams:Pr
    <label className="min-w-0 text-sm">Profile<select name="profile" defaultValue={f.profile??''} className={inputClass('mt-1')}><option value="">All visible profiles</option>{options.data.profiles.map(p=><option key={p.id} value={p.id}>{name(p.id)}</option>)}</select></label>
    <div className="flex items-end gap-3"><button className={buttonClass('primary')}>Apply filters</button><Link className={buttonClass()} href="/bidding/reports">Reset</Link></div>
   </form>
+  {user.role==='owner'&&<div className="mb-5 rounded-xl border border-line bg-surface p-4 text-sm"><p className="font-medium">Saved bidding report update</p><p className="mt-1 text-soft">{schedule.data?<> {schedule.data.enabled?`${schedule.data.cadence==='event'?'On event':AUTOMATION_FREQUENCIES[schedule.data.cadence]} at ${schedule.data.local_time.slice(0,5)} India time`:'Automatic daily update is off.'}{schedule.data.enabled&&schedule.data.next_run_at&&<> · Next: {formatTime(schedule.data.next_run_at)}</>}{schedule.data.last_queued_at&&<> · Last attempt: {formatTime(schedule.data.last_queued_at)}</>}</>:'Schedule unavailable. Refresh to retry.'}</p><p className="mt-1 text-xs text-soft">Records stay saved. This scheduled query uses existing observations; missing Upwork history or wallet data is not fetched by it.</p><Link href="/bidding/automations" className="mt-2 inline-block text-xs underline">Change frequency, time or turn off</Link></div>}
   {activityAvailable&&!report.coverage.length&&<Notice>Saved activity is available for these dates, but full history has not been imported. Counts are partial. A dash means that figure is unavailable, not zero.</Notice>}
   <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{[
    {title:'Bid',key:'bids' as const,source:'bid' as const,value:report.totals.bids,hint:report.totals.provisional?'Saved proposals · source split provisional':'Imported bids'},

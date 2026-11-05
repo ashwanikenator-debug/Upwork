@@ -468,7 +468,7 @@ export type Database = {
     Tables: {
       bidding_benchmarks: Table<import('./profile-benchmarks').Benchmark>
       bidding_public_snapshots: Table<import('./profile-benchmarks').PublicSnapshot>
-      bidding_automations: Table<import('./bidding-automations').AutomationSchedule&{revision:number;updated_at:string;anchor_day:number}>
+      bidding_automations: Table<import('./bidding-automations').AutomationSchedule&{revision:number;updated_at:string;anchor_day:number;updated_by:string|null;last_queued_at:string|null;last_note:string|null}>
       bidding_visibility_batches: Table<import('./visibility-refresh').VisibilityBatch>
       bidding_visibility_jobs: Table<import('./visibility-refresh').VisibilityQueueJob>
       bidding_profile_content: Table<import('./profile-content-audit').ProfileContent,Partial<import('./profile-content-audit').ProfileContent>&{profile_id:string}>
@@ -644,6 +644,7 @@ export type Database = {
     }
     Functions: {
       refresh_bidding_saved_facts:{Args:Record<string,never>;Returns:{proposals:number;contracts:number}}
+      run_due_bidding_report:{Args:Record<string,never>;Returns:number}
       bidding_automation_dashboard:{Args:Record<string,never>;Returns:import('./bidding-automations').AutomationDashboard}
       bidding_automation_schedule:{Args:{p_profile:string};Returns:import('./bidding-automations').AutomationSchedule[]}
       save_bidding_automation:{Args:{p_key:string;p_enabled:boolean;p_cadence:string;p_time:string;p_expected_revision:number};Returns:{ok:boolean;nextRun:string|null}}

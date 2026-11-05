@@ -34,5 +34,5 @@ function AutomationControl({task}:{task:BiddingAutomation}){
  </section>
 }
 export function BiddingAutomationControls({tasks}:{tasks:BiddingAutomation[]}){
- return <div className="space-y-5">{(['rankings','profile_content','first_rankings','competitor_content'] as const).map(key=>{const task=tasks.find(t=>t.key===key);return task?<AutomationControl key={`${key}:${task.revision}`} task={task}/>:<Notice key={key} tone="stop">Task settings could not be loaded: {AUTOMATION_TASKS[key].title}</Notice>})}</div>
+ return <div className="space-y-5">{(['report_facts','rankings','profile_content','first_rankings','competitor_content'] as const).map(key=>{const task=tasks.find(t=>t.key===key);return task?<AutomationControl key={`${key}:${task.revision}`} task={task}/>:<Notice key={key} tone="stop">Task settings could not be loaded: {AUTOMATION_TASKS[key].title}</Notice>})}</div>
 }
