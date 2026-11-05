@@ -643,6 +643,7 @@ export type Database = {
         v_profile_contract_capacity: { Row: ProfileContractCapacityView; Relationships: [] }
     }
     Functions: {
+      refresh_bidding_saved_facts:{Args:Record<string,never>;Returns:{proposals:number;contracts:number}}
       bidding_automation_dashboard:{Args:Record<string,never>;Returns:import('./bidding-automations').AutomationDashboard}
       bidding_automation_schedule:{Args:{p_profile:string};Returns:import('./bidding-automations').AutomationSchedule[]}
       save_bidding_automation:{Args:{p_key:string;p_enabled:boolean;p_cadence:string;p_time:string;p_expected_revision:number};Returns:{ok:boolean;nextRun:string|null}}

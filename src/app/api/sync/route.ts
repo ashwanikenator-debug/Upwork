@@ -10,6 +10,7 @@ import { istHourOf } from '@/lib/holidays'
 import { budgetStatus } from '@/lib/upwork/rate-limiter'
 import { runProfileReportAlerts } from '@/lib/profile-report-alerts'
 import { runMilestoneNotifications } from '@/lib/milestone-notifications'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 /**
  * The unattended sync tick.
@@ -53,6 +54,13 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await syncAllProfiles('background')
+
+    // Preserve already fetched proposal/contract facts for bidding reports.
+    // No additional Upwork requests, and never claim a full historical scan.
+    if(result.proposals>0 || result.contracts>0){
+      const {error}=await createAdminClient().rpc('refresh_bidding_saved_facts',{})
+      if(error)await logActivity({actorId:null,action:'bidding.saved_facts_failed',succeeded:false,error:'Saved bidding observations could not be updated. Existing reports retained.'})
+    }
 
     // Enforce the cache ceiling on the same tick; it costs no API calls.
     await expireMirror().catch(() => undefined)
