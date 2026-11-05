@@ -2,11 +2,10 @@ import 'server-only'
 
 import { createHash } from 'node:crypto'
 
-import { normalizeContractStatus } from '@/lib/contract-status'
 import { createAdminClient } from '@/lib/supabase/admin'
-import type { UpRoom } from '@/lib/database.types'
 import { allActiveProfiles, loadProfile } from './profiles'
 import { mcpTransport } from './transport-mcp'
+import { roomUpsertBatches } from './room-rows'
 import { resolveByAlternation } from './alternation'
 import { uploaderUserId } from './attachments'
 import type { DirectionSource } from './direction'
@@ -197,7 +196,10 @@ export async function syncAllProfiles(priority: CallPriority = 'background'): Pr
           lastVisitedAt: room.last_visited_at,
         }))
 
-      await supabase.from('up_rooms').upsert(page.items.map(toRoomRow), { onConflict: 'room_id' })
+      for (const batch of roomUpsertBatches(page.items)) {
+        const {error:roomSaveError} = await supabase.from('up_rooms').upsert(batch, {onConflict:'room_id'})
+        if (roomSaveError) throw Error(`Room sync could not be saved: ${roomSaveError.message}`)
+      }
 
       const now = new Date().toISOString()
       await supabase.from('room_profiles').upsert(
@@ -778,49 +780,6 @@ export async function expireMirror() {
   })
 }
 
-/**
- * A room as a database row — with absent fields OMITTED, never nulled.
- *
- * This matters because Upwork drops fields without warning. On 21 Aug 2026 the
- * new list_rooms payload stopped sending `topic` and `lastVisitedDateTime`
- * altogether. Writing the mapped nulls straight into an upsert overwrote every
- * value we already held: 425 conversations lost their project title, and
- * last_visited_at went to zero across the board, which silently killed the
- * `visit_window` direction rule and pushed all inbound attribution onto the
- * turn-taking guess.
- *
- * PostgREST's upsert only updates the columns present in the payload, so leaving
- * a key out preserves what is already stored. An absent field now means "Upwork
- * did not say", not "Upwork said nothing".
- *
- * room_name, counts and the latest-story fields are always sent: those Upwork
- * does still provide, and they genuinely change.
- */
-type RoomRow = Partial<UpRoom> & Pick<UpRoom, 'room_id' | 'org_uid'>
-
-function toRoomRow(room: Room): RoomRow {
-  const row: RoomRow = {
-    room_id: room.roomId,
-    org_uid: room.orgUid,
-    room_name: room.roomName,
-    num_users: room.numUsers,
-    num_unread: room.numUnread,
-    latest_story_id: room.latestStoryId,
-    latest_story_at: room.latestStoryAt,
-    latest_snippet: room.latestSnippet,
-    fetched_at: new Date().toISOString(),
-  }
-
-  // Only written when Upwork actually sent them.
-  if (room.topic !== null && room.topic !== undefined) row.topic = room.topic
-  if (room.createdAtUpwork) row.created_at_upwork = room.createdAtUpwork
-  if (room.lastVisitedAt) row.last_visited_at = room.lastVisitedAt
-  if (room.contractId) row.contract_id = room.contractId
-  const contractStatus = normalizeContractStatus(room.contractStatus)
-  if (contractStatus) row.contract_status = contractStatus
-
-  return row
-}
 
 function toMessageRow(message: Message) {
   return {

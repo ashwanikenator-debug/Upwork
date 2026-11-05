@@ -104,6 +104,7 @@ export type UpRoom = {
   last_visited_at: string | null
   contract_id: string | null
   contract_status: string | null
+  contract_status_inferred?: boolean
   fetched_at: string
 }
 
