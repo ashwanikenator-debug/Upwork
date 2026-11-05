@@ -60,11 +60,9 @@ export function RoomAccessPanel({
         {grants.map((g) => {
           const member = members.find((m) => m.id === g.userId)
           const accessLabel =
-            member?.role === 'team_member'
-              ? 'draft + lead approval'
-              : g.canSend
+            g.canSend
                 ? 'can reply'
-                : 'read only'
+                : member?.role === 'team_member' ? 'draft + approval' : 'read only'
           return (
             <li key={g.userId} className="flex items-center gap-2 text-xs">
               <span className="truncate">{member?.full_name || member?.email || g.userId}</span>
@@ -91,7 +89,7 @@ export function RoomAccessPanel({
           onSubmit={(e) => {
             e.preventDefault()
             if (!userId || !profileId) return
-            run(() => grantRoom(roomId, userId, profileId, selectedIsTeamMember ? false : canSend))
+            run(() => grantRoom(roomId, userId, profileId, canSend))
           }}
           className="mt-3 space-y-1.5 border-t pt-3"
         >
@@ -101,7 +99,7 @@ export function RoomAccessPanel({
           <select
             id="grant-user"
             value={userId}
-            onChange={(e) => setUserId(e.target.value)}
+            onChange={(e) => {setUserId(e.target.value);setCanSend(members.find(member=>member.id===e.target.value)?.role !== 'team_member')}}
             className="w-full rounded-[--radius-sm] border bg-sunk px-2 py-1.5 text-sm outline-none focus:border-line-strong"
           >
             <option value="">Choose a member…</option>
@@ -127,18 +125,15 @@ export function RoomAccessPanel({
             </select>
           )}
 
-          {selectedIsTeamMember ? (
-            <p className="text-xs text-soft">Replies require team-lead approval.</p>
-          ) : (
             <label className="flex items-center gap-1.5 text-xs text-soft">
               <input
                 type="checkbox"
                 checked={canSend}
                 onChange={(e) => setCanSend(e.target.checked)}
               />
-              can reply, not just read
+              {selectedIsTeamMember?'Can send directly in this chat without approval':'Can reply, not just read'}
             </label>
-          )}
+          {selectedIsTeamMember && !canSend && <p className="text-xs text-soft">This member submits drafts for approval.</p>}
 
           <button
             type="submit"

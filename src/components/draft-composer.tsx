@@ -43,7 +43,7 @@ export function DraftComposer({
   const [reading, setReading] = useState(false)
   const readingRef = useRef(false)
   const requestId = useRef<string | null>(null)
-  const tooLarge = attachments.files.reduce((n, file) => n + file.size, 0) > 10 * 1024 * 1024
+  const tooLarge = attachments.files.reduce((n, file) => n + file.size, 0) > 35 * 1024 * 1024
   async function pickFiles(files: FileList | File[] | null) {
     if (pending || readingRef.current) return
     readingRef.current = true
@@ -148,9 +148,9 @@ export function DraftComposer({
 
       <div className="mt-3">
         <StagedFiles files={attachments.files} onRemove={attachments.remove} disabled={pending || reading} />
-        <div className="flex items-center gap-2"><AttachButton onPick={pickFiles} disabled={pending || reading} /><span className="text-xs text-soft">{reading ? 'Reading files…' : 'Attach files or paste a screenshot · 5 files, 7 MB each, 10 MB total'}</span></div>
-        <p className="mt-1 text-xs text-soft">Files are saved with this draft and sent only after approval.</p>
-        {(attachments.error || tooLarge) && <p role="alert" className="mt-1 text-xs text-stop">{tooLarge ? 'Remove files to stay within 10 MB per draft.' : attachments.error}</p>}
+        <div className="flex items-center gap-2"><AttachButton onPick={pickFiles} disabled={pending || reading} /><span className="text-xs text-soft">{reading ? 'Reading files…' : 'Attach files or paste a screenshot · 5 files, 7 MB each, 35 MB total'}</span></div>
+        <p className="mt-1 text-xs text-soft">Files are saved with this draft and sent only after approval. For a file larger than 7 MB, explain it in your note; the selected approver can add it using Upwork’s secure upload page before sending.</p>
+        {(attachments.error || tooLarge) && <p role="alert" className="mt-1 text-xs text-stop">{tooLarge ? 'Remove files to stay within 35 MB per draft.' : attachments.error}</p>}
       </div>
 
       <input

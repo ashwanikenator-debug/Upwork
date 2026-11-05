@@ -75,7 +75,7 @@ export function useAttachments() {
 
     for (const [index, file] of list.entries()) {
       if (file.size > MAX_FILE_BYTES) {
-        setError(`${file.name || 'That file'} is ${formatSize(file.size)}. The limit is 7 MB.`)
+        setError(`${file.name || 'That file'} is ${formatSize(file.size)}. The CRM inline limit is 7 MB per file. For larger files, use the secure upload option or ask your approver to add them.`)
         continue
       }
       accepted.push(await toStaged(file, index))

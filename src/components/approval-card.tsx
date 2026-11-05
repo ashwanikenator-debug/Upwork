@@ -10,9 +10,11 @@ import { MessageEditor } from '@/components/message-editor'
 import { MessageText } from '@/components/message-text'
 import { DraftAttachmentList } from '@/components/draft-attachment-list'
 import type { DraftAttachment } from '@/lib/draft-attachments'
+import { SecureUpload, useSecureUpload } from '@/components/secure-upload'
 
 export function ApprovalCard({
   draftId,
+  roomId,
   body,
   note,
   error,
@@ -25,6 +27,7 @@ export function ApprovalCard({
   attachments = [],
 }: {
   draftId: string
+  roomId: string
   body: string
   note: string | null
   error: string | null
@@ -44,7 +47,8 @@ export function ApprovalCard({
   const [result, setResult] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [pending, startTransition] = useTransition()
-  const blocked = pending || sending || locked
+  const secureUpload = useSecureUpload()
+  const blocked = pending || sending || locked || secureUpload.busy
   const finalBody = editing ? reviewBody : body
   const changed = finalBody.trim() !== body.trim()
   const valid = finalBody.trim().length > 0 && finalBody.trim().length <= MESSAGE_MAX_LENGTH
@@ -57,11 +61,11 @@ export function ApprovalCard({
   }, [changed, result, failed])
 
   function approve() {
-    if (blocked || !valid) return
+    if (blocked || !valid || !secureUpload.ready) return
     setResult(null)
     startTransition(async () => {
       let response
-      try { response = await approveDraft(draftId, finalBody, body) }
+      try { response = await approveDraft(draftId, finalBody, body, secureUpload.active?secureUpload.selection:undefined) }
       catch {
         setFailed(true)
         setLocked(true)
@@ -140,6 +144,8 @@ export function ApprovalCard({
       )}
       </div>
 
+      <SecureUpload key={secureUpload.generation} roomId={roomId} draftId={draftId} state={secureUpload} disabled={pending || sending || locked}/>
+
       {declining ? (
         <div className="mt-3">
           <input
@@ -175,7 +181,7 @@ export function ApprovalCard({
           <button
             type="button"
             onClick={approve}
-            disabled={blocked || !valid}
+            disabled={blocked || !valid || !secureUpload.ready}
             className="rounded-[--radius-sm] bg-action px-3.5 py-2 text-sm font-medium text-action-ink disabled:opacity-50"
           >
             {pending ? 'Sending…' : changed ? 'Approve & send edited message' : 'Approve & send'}

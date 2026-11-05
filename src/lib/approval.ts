@@ -1,8 +1,12 @@
 import type { AppRole } from '@/lib/database.types'
 
-/** Approval is a property of the portal role, never of an Upwork profile. */
-export function requiresReplyApproval(role: AppRole): boolean {
-  return role === 'team_member'
+/** A team member's explicit chat sending grant takes precedence over drafting. */
+export function requiresReplyApproval(role: AppRole, hasSendingGrant = false): boolean {
+  return role === 'team_member' && !hasSendingGrant
+}
+
+export function canUseRoomSendingGrant(role: AppRole, roleCanSend: boolean, hasSendingGrant: boolean): boolean {
+  return hasSendingGrant && (roleCanSend || role === 'team_member')
 }
 
 /** Roles that may review a team member's reply when they can send in the chat. */

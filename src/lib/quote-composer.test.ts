@@ -15,6 +15,7 @@ function composer(draft=false,mode='reply',body='I will check it.'){
   const attachments={files:[],clear(){},remove(){},add:async()=>{},setError(){}}
   const context={quote,busy:false,setQuote(){},setBusy(){}}
   const mocks:Record<string,unknown>={
+    '@/components/secure-upload':{SecureUpload:'secure-upload',useSecureUpload:()=>({ready:true,busy:false,active:false,clear(){}})},
     'react/jsx-runtime':jsxRuntime,
     'react':{useState:(initial:unknown)=>{const index=cursor++;const value=draft?index===0?body:initial:index===0?mode:index===1?body:initial;return[value,()=>{}]},useRef:(initial:unknown)=>({current:initial}),useTransition:()=>[false,(run:()=>Promise<unknown>)=>pending.push(run())]},
     '@/app/inbox/actions':{sendReply:async(_room:string,text:string)=>{sent.push({kind:'reply',body:text});return{ok:true}},addNote:async(_room:string,text:string)=>{sent.push({kind:'note',body:text});return{ok:true}}},

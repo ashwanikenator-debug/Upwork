@@ -12,6 +12,7 @@ import { ProfileAvatar } from '@/components/profile-avatar'
 import { MessageEditor } from '@/components/message-editor'
 import { ReplyQuotePreview, useReplyQuote } from '@/components/reply-quote'
 import { replyWithQuote } from '@/lib/reply-quote'
+import { SecureUpload, useSecureUpload } from '@/components/secure-upload'
 import { MESSAGE_MAX_LENGTH } from '@/lib/upwork/types'
 import type { ClientMention } from '@/lib/client-mentions'
 
@@ -65,6 +66,7 @@ export function Composer({
   const [dragging, setDragging] = useState(false)
   const attachments = useAttachments()
   const quoteState = useReplyQuote()
+  const secureUpload = useSecureUpload()
 
   const isNote = mode === 'note'
   const limit = isNote ? NOTE_MAX_LENGTH : MESSAGE_MAX_LENGTH
@@ -72,11 +74,11 @@ export function Composer({
   const length = replyBody.trim().length
   const overLimit = length > limit
   // A screenshot with no caption is a perfectly good message.
-  const hasSomething = body.trim().length > 0 || (!isNote && attachments.files.length > 0)
+  const hasSomething = body.trim().length > 0 || (!isNote && (attachments.files.length > 0 || Boolean(secureUpload.selection)))
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || quoteState?.busy || overLimit || !hasSomething) return
+    if (pending || quoteState?.busy || secureUpload.busy || (!isNote && !secureUpload.ready) || overLimit || !hasSomething) return
     setError(null)
     setSaved(null)
     quoteState?.setBusy(true)
@@ -94,6 +96,7 @@ export function Composer({
                 size: f.size,
                 base64: f.base64,
               })),
+              secureUpload.active ? secureUpload.selection : undefined,
             )
 
         if (result?.error) {
@@ -104,10 +107,11 @@ export function Composer({
         quoteState?.setQuote(null)
         const sentCount = attachments.files.length
         attachments.clear()
+        if (!isNote) secureUpload.clear()
         setSaved(
           isNote
             ? 'Note saved. Only the team can see it.'
-            : sentCount > 0
+            : secureUpload.active ? 'Reply sent with the reviewed attachments.' : sentCount > 0
               ? `Reply sent with ${sentCount} file${sentCount === 1 ? '' : 's'}.`
               : 'Reply sent.',
         )
@@ -207,7 +211,7 @@ export function Composer({
           <button
             type="button"
             onClick={() => canSend && setMode('reply')}
-            disabled={pending || !canSend}
+            disabled={pending || secureUpload.busy || !canSend}
             title={canSend ? undefined : (blockedReason ?? 'You cannot reply here')}
             aria-pressed={!isNote}
             className={`px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
@@ -219,7 +223,7 @@ export function Composer({
           <button
             type="button"
             onClick={() => { quoteState?.setQuote(null); setMode('note') }}
-            disabled={pending}
+            disabled={pending || secureUpload.busy}
             aria-pressed={isNote}
             className={`px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
               isNote ? 'bg-ink text-paper' : 'text-faint hover:text-soft'
@@ -230,7 +234,7 @@ export function Composer({
         </div>
 
         {!isNote && canSend && (
-          <AttachButton onPick={(picked) => void attachments.add(picked)} />
+          <AttachButton disabled={pending || secureUpload.busy} onPick={(picked) => void attachments.add(picked)} />
         )}
 
         <span className={`tabular text-xs ${overLimit ? 'text-stop' : 'text-faint'}`}>
@@ -244,7 +248,7 @@ export function Composer({
             type="submit"
             // Never offer a working Send in reply mode without the right to send.
             // The old composer rendered it enabled and let the server refuse.
-            disabled={pending || !hasSomething || overLimit || (!isNote && !canSend)}
+            disabled={pending || secureUpload.busy || (!isNote && !secureUpload.ready) || !hasSomething || overLimit || (!isNote && !canSend)}
             className={[
               'inline-flex h-8 items-center gap-1.5 rounded-[--radius-sm] px-3.5 text-sm font-semibold',
               'disabled:cursor-not-allowed disabled:opacity-45',
@@ -258,6 +262,8 @@ export function Composer({
           </button>
         </span>
       </div>
+
+      {!isNote && canSend && <SecureUpload key={secureUpload.generation} roomId={roomId} state={secureUpload} disabled={pending}/>}
 
       {!canSend && !isNote && (
         <p className="mt-2 text-sm text-warn">{blockedReason ?? 'You cannot reply here.'}</p>

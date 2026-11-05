@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   // Emits .next/standalone with only the files the server needs, so the
   // runtime image does not carry node_modules or build tooling.
   output: 'standalone',
-  experimental: { serverActions: { bodySizeLimit: '15mb' } },
+  experimental: { serverActions: { bodySizeLimit: '50mb' } },
 
   async headers() {
     return [

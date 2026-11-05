@@ -44,6 +44,7 @@ import {
   canApproveTeamMemberReply,
   canReplyWithoutProfileGrant,
   requiresReplyApproval,
+  canUseRoomSendingGrant,
 } from '@/lib/approval'
 import { ProfileAvatar } from '@/components/profile-avatar'
 import { Panel } from '@/components/ui'
@@ -227,15 +228,13 @@ export default async function ThreadPage({
         ? { id: roomProfiles![0]!.profile_id, label: roomProfiles![0]!.profile_label }
         : null)
 
-  // Approval follows the portal user's role, not the Upwork profile selected
-  // for the conversation. Leads, managers, owners and bidders send directly;
-  // only a team member submits a draft for review.
-  const requiresApproval = requiresReplyApproval(user.role)
+  // A team member with an explicit sending grant replies directly in this chat.
+  const requiresApproval = requiresReplyApproval(user.role,Boolean(myGrant?.can_send))
   const hasRoomAccess =
     Boolean(myGrant?.can_send) ||
     canReplyWithoutProfileGrant(user.role, assignment?.assigned_to === user.id)
   const canSend =
-    can(user, 'inbox:send') && allowedWriteTools().has('send_message') && hasRoomAccess
+    canUseRoomSendingGrant(user.role,can(user,'inbox:send'),hasRoomAccess) && allowedWriteTools().has('send_message')
   const canDraft = can(user, 'inbox:draft') && !routing?.secondaryOnly
   const canAssignThread = Boolean(routing?.canAssign)
   const assignableMembers =

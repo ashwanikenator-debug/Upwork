@@ -42,7 +42,7 @@ export function PendingDrafts({
         const mineToApprove = draft.owner_id === currentUserId
         const mineToWithdraw = draft.author_id === currentUserId
 
-        if (mineToApprove) return <ApprovalCard key={draft.id} draftId={draft.id} body={draft.body}
+        if (mineToApprove) return <ApprovalCard key={draft.id} draftId={draft.id} roomId={draft.room_id} body={draft.body}
           note={draft.note} attachments={draft.attachments} error={draft.error} sending={Boolean(draft.decided_at)} createdAt={draft.created_at}
           authorName={memberNames[draft.author_id] ?? 'a teammate'} roomName="Reply awaiting your approval"
           roomTopic={null} roomHref={`/inbox/${draft.room_id}`} />

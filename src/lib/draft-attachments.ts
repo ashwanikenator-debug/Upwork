@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { PendingUpload } from './upwork/types'
 
-export const DRAFT_MAX_TOTAL_BYTES = 10 * 1024 * 1024
+export const DRAFT_MAX_TOTAL_BYTES = 35 * 1024 * 1024
 export type DraftAttachment = { id: string; name: string; type: string; size: number; sha256: string }
 export type StoredDraftFile = DraftAttachment & { base64: string }
 
@@ -17,7 +17,7 @@ export function validateDraftFiles(input: unknown): StoredDraftFile[] {
     const bytes = Buffer.from(value.base64, 'base64')
     if (bytes.length !== value.size || bytes.toString('base64') !== value.base64) throw Error('File size does not match its contents. Please select it again.')
     total += bytes.length
-    if (total > DRAFT_MAX_TOTAL_BYTES) throw Error('Attachments together must be no larger than 10 MB per draft.')
+    if (total > DRAFT_MAX_TOTAL_BYTES) throw Error('Attachments together must be no larger than 35 MB per draft.')
     return { id: randomUUID(), name: value.name.trim(), type: value.type, size: bytes.length, base64: value.base64, sha256: createHash('sha256').update(bytes).digest('hex') }
   })
 }

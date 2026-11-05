@@ -254,9 +254,12 @@ export async function grantRoom(roomId: string, userId: string, profileId: strin
     .maybeSingle()
   if (!target?.is_active) return { error: 'Choose an active team member.' }
 
-  // Team members always draft for approval, even if a crafted request tries to
-  // set can_send. Store the grant as read access so the data matches the role.
-  const effectiveCanSend = target.role === 'team_member' ? false : canSend
+  if (typeof canSend !== 'boolean') return {error:'Choose read/draft access or direct reply access.'}
+  const {data:roomProfile,error:profileError} = await supabase.from('room_profiles').select('profile_id')
+    .eq('room_id',roomId).eq('profile_id',profileId).maybeSingle()
+  if (profileError || !roomProfile) return {error:'Choose a profile connected to this conversation.'}
+  // Management explicitly grants direct reply access to this chat only.
+  const effectiveCanSend = canSend
 
   const { error } = await supabase
     .from('room_grants')

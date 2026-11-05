@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 
 import { revalidatePath } from 'next/cache'
 
-import { requireInboxCapability, requireInboxUser } from '@/lib/auth'
+import { requireInboxUser } from '@/lib/auth'
 import { logActivity } from '@/lib/activity'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -18,6 +18,10 @@ import { mcpTransport } from '@/lib/upwork/transport-mcp'
 import { MESSAGE_MAX_LENGTH, UpworkPolicyError, type PendingUpload } from '@/lib/upwork/types'
 import { countedWaitSeconds, waitLevel } from '@/lib/wait'
 import { can } from '@/lib/permissions'
+import { validateDraftFiles } from '@/lib/draft-attachments'
+import type { SecureUploadSelection } from '@/lib/attachment-limits'
+import { reviewedSecureUpload, confirmSecureUpload, finishSecureUpload } from '@/lib/secure-uploads'
+import { canUseRoomSendingGrant } from '@/lib/approval'
 import type { Message } from '@/lib/upwork/types'
 
 /**
@@ -115,18 +119,25 @@ export async function sendReply(
   roomId: string,
   body: string,
   files: PendingUpload[] = [],
+  secureSelection?: SecureUploadSelection,
 ) {
-  const user = await requireInboxCapability('inbox:send')
+  const user = await requireInboxUser()
 
   const trimmed = body.trim()
-  if (!trimmed && files.length === 0) return { error: 'Nothing to send' }
+  if (!trimmed && files.length === 0 && !secureSelection) return { error: 'Nothing to send' }
   if (trimmed.length > MESSAGE_MAX_LENGTH) {
     return {
       error: `That is ${trimmed.length.toLocaleString()} characters; Upwork's limit is ${MESSAGE_MAX_LENGTH.toLocaleString()}. Please shorten it — the portal will not truncate a message to a client.`,
     }
   }
 
+  let secureClaimed = false
+  let secureDelivered = false
   try {
+    const accessError = await secondaryWriteError(roomId)
+    if (accessError) return {error:accessError}
+    // Enforce the same byte/count limits for direct replies as approval drafts.
+    const verifiedFiles = validateDraftFiles(files)
     const acting = await resolveReplyProfile(user.id, roomId, user.role)
     if (!acting) {
       return {
@@ -135,11 +146,13 @@ export async function sendReply(
           'Profiles, either for a whole profile or for individual chats.',
       }
     }
-    if (!acting.canSend) {
+    if (!canUseRoomSendingGrant(user.role,can(user,'inbox:send'),acting.canSend)) {
       return { error: 'Your access to this conversation is read-only.' }
     }
 
     const profile = await loadProfile(acting.profileId, user.id)
+    const secure = await reviewedSecureUpload({selection:secureSelection,actorId:user.id,roomId,
+      profileId:acting.profileId,profile,inline:verifiedFiles})
 
     // How long the client had been waiting, captured at the moment we answer.
     //
@@ -157,9 +170,17 @@ export async function sendReply(
     // session is short-lived and tied to the room, so opening one while somebody
     // is still typing would often have expired by the time they pressed send.
     const uploaded =
-      files.length > 0 ? await mcpTransport.uploadAttachments(profile, roomId, files) : []
+      verifiedFiles.length > 0 ? await mcpTransport.uploadAttachments(profile, roomId, verifiedFiles) : []
+    if (uploaded.length !== verifiedFiles.length) throw Error('Not all attachments uploaded. Nothing was sent.')
+    if (secure) {
+      await confirmSecureUpload(profile,secure)
+      secureClaimed = true
+      uploaded.push(...secure.files)
+    }
 
     await mcpTransport.sendMessage(profile, roomId, trimmed, uploaded)
+    secureDelivered = true
+    if (secure) await finishSecureUpload(secure.session.id,true)
 
     // Sending IS the follow-up. Closing it here rather than making someone tick
     // it off keeps the dashboard honest — a reminder that survives the message it
@@ -191,6 +212,7 @@ export async function sendReply(
       payload: {
         profile: profile.label,
         characters: trimmed.length,
+        ...(secure ? {secureAttachments:secure.files.map(file=>({name:file.fileName,size:file.size}))} : {}),
         ...waited,
       },
       succeeded: true,
@@ -204,6 +226,7 @@ export async function sendReply(
     revalidatePath(`/inbox/${roomId}`)
     return { ok: true }
   } catch (err) {
+    if (secureClaimed && secureSelection && !secureDelivered) await finishSecureUpload(secureSelection.sessionId,false)
     await logActivity({
       actorId: user.id,
       action: 'inbox.reply_failed',

@@ -615,6 +615,7 @@ export type Database = {
         Partial<OutboundDraft> &
           Pick<OutboundDraft, 'room_id' | 'author_id' | 'owner_id' | 'body'>
       >
+      outbound_upload_sessions: Table<import('./secure-uploads').SecureUploadSession>
       outbound_draft_files: Table<import('./draft-attachments').StoredDraftFile & {draft_id:string}>
       sent_messages: Table<
         SentMessage,

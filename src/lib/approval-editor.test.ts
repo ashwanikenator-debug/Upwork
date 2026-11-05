@@ -14,6 +14,7 @@ function editor(fail = false, body = 'Original draft') {
   const exports: { ApprovalCard?: (props:Record<string,unknown>)=>Node } = {}
   const jsx = (type:string,props:Record<string,unknown>)=>({type,props})
   const mocks:Record<string,unknown> = {
+    '@/components/secure-upload':{SecureUpload:'secure-upload',useSecureUpload:()=>({ready:true,busy:false,active:false,clear(){}})},
     'react/jsx-runtime':{jsx,jsxs:jsx},
     'react':{useEffect(){},useState(initial:unknown){const i=cursor++;if(i>=state.length)state[i]=initial;return [state[i],(value:unknown)=>{state[i]=value}]},useTransition(){return [false,(callback:()=>Promise<void>)=>{transition=callback()}]}},
     'next/link':{default:'a'},'@/lib/format':{formatDateTime:()=>''},'@/lib/upwork/types':{MESSAGE_MAX_LENGTH:10240},
@@ -47,7 +48,7 @@ test('approval editor opens original, previews original and submits edited messa
   assert.equal(h.sent.length,0)
   assert.ok(h.text(h.render()).includes('View original draft by Member'))
   h.click('Approve & send edited message');await h.done()
-  assert.deepEqual(h.sent,[['draft','Edited message','Original draft']])
+  assert.deepEqual(h.sent,[['draft','Edited message','Original draft',undefined]])
   assert.ok(h.text(h.render()).includes('Approved and sent to the client.'))
 })
 test('cancel edits restores original and blank messages disable approve',()=>{

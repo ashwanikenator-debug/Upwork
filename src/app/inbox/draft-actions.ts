@@ -16,6 +16,8 @@ import { mcpTransport } from '@/lib/upwork/transport-mcp'
 import { MESSAGE_MAX_LENGTH, UpworkPolicyError } from '@/lib/upwork/types'
 import { canApproveTeamMemberReply } from '@/lib/approval'
 import { prepareDraftReview } from '@/lib/draft-review'
+import type { SecureUploadSelection } from '@/lib/attachment-limits'
+import { reviewedSecureUpload, confirmSecureUpload, finishSecureUpload } from '@/lib/secure-uploads'
 
 /**
  * Drafting a reply for someone else's Upwork profile to send.
@@ -112,7 +114,7 @@ export async function createDraft(input: {
  * Approve and send. Only the selected lead, manager, or owner can act on the
  * draft, and they must have permission to send in its conversation.
  */
-export async function approveDraft(draftId: string, editedBody?: string, expectedBody?: string) {
+export async function approveDraft(draftId: string, editedBody?: string, expectedBody?: string, secureSelection?: SecureUploadSelection) {
   const user = await requireInboxUser()
   const supabase = createAdminClient()
 
@@ -128,6 +130,7 @@ export async function approveDraft(draftId: string, editedBody?: string, expecte
   let claimed = false
   let sendAttempted = false
   let delivered = false
+  let secureClaimed = false
 
   try {
     // Sends through the profile THIS approver holds for the room — under central
@@ -138,6 +141,8 @@ export async function approveDraft(draftId: string, editedBody?: string, expecte
     }
 
     const profile = await loadProfile(acting.profileId, user.id)
+    const secure = await reviewedSecureUpload({selection:secureSelection,actorId:user.id,roomId:draft.room_id,
+      profileId:acting.profileId,draftId,profile,inline:draft.attachments??[]})
     const waited = await measureReplyWait(draft.room_id)
 
     // Claim this exact pending version before any external send. The original
@@ -153,7 +158,8 @@ export async function approveDraft(draftId: string, editedBody?: string, expecte
     const { error: auditError } = await supabase.from('activity_log').insert({
       actor_id: user.id, action: 'draft.reviewed', target_type: 'room', target_id: draft.room_id,
       payload: { draftId, writtenBy: draft.author_id, reviewedBy: user.id, edited: review.edited,
-        originalBody: draft.body, reviewedBody: review.body, attachments: draft.attachments ?? [] }, succeeded: true,
+        originalBody: draft.body, reviewedBody: review.body, attachments: draft.attachments ?? [],
+        ...(secure ? {approverAddedAttachments:secure.files.map(file=>({name:file.fileName,size:file.size}))} : {}) }, succeeded: true,
     })
     if (auditError) throw new Error('Could not save the review history. Nothing was sent; please try again.')
 
@@ -165,9 +171,15 @@ export async function approveDraft(draftId: string, editedBody?: string, expecte
       uploaded = await mcpTransport.uploadAttachments(profile, draft.room_id, files)
       if (uploaded.length !== files.length) throw new Error('Some attachments did not upload. Nothing was sent; please try again.')
     }
+    if (secure) {
+      await confirmSecureUpload(profile,secure)
+      secureClaimed = true
+      uploaded.push(...secure.files)
+    }
     sendAttempted = true
     await mcpTransport.sendMessage(profile, draft.room_id, review.body, uploaded)
     delivered = true
+    if (secure) await finishSecureUpload(secure.session.id,true)
 
     const { data: saved, error: saveError } = await supabase
       .from('outbound_drafts')
@@ -216,6 +228,7 @@ export async function approveDraft(draftId: string, editedBody?: string, expecte
     revalidatePath('/approvals')
     return { ok: true }
   } catch (err) {
+    if (secureClaimed && secureSelection && !delivered) await finishSecureUpload(secureSelection.sessionId,false)
     // Policy refusals are explicitly local: no request reached Upwork.
     if (!delivered && err instanceof UpworkPolicyError) sendAttempted = false
     const message = sendAttempted && !delivered

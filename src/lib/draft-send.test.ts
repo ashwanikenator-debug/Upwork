@@ -59,6 +59,7 @@ function setup(options: { auditFails?: boolean; sendFails?: boolean; saveFails?:
   const mocks: Record<string,unknown> = {
     'node:crypto':{createHash,randomUUID}, 'next/cache':{revalidatePath(){}},
     '@/lib/auth':{requireInboxUser:async()=>({id:options.userId??'reviewer',role:'team_lead'})},
+    '@/lib/secure-uploads':{reviewedSecureUpload:async()=>null},
     '@/lib/supabase/server':{}, '@/lib/draft-attachments':{validateDraftFiles,verifyStoredDraftFiles},
     '@/lib/activity':{logActivity:async(entry:Record<string,unknown>)=>{audits.push(entry)}},
     '@/lib/supabase/admin':{createAdminClient:()=>db}, '@/lib/wait':{},

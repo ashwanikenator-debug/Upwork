@@ -61,6 +61,7 @@ export default async function ApprovalsPage() {
               <ApprovalCard
                 key={draft.id}
                 draftId={draft.id}
+                roomId={draft.room_id}
                 body={draft.body}
                 attachments={draft.attachments}
                 note={draft.note}

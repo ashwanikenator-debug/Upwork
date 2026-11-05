@@ -12,6 +12,7 @@ test('file bytes round trip; tampered bytes and mismatched metadata fail closed'
 test('reject malformed encoding, sizes, paths and excessive attachment payload',()=>{
  for(const bad of [{...file,base64:'???'},{...file,size:6},{...file,name:'../x'},{...file,size:0},{...file,type:'bad\r\nheader'}]) assert.throws(()=>validateDraftFiles([bad]))
  assert.throws(()=>validateDraftFiles(Array(6).fill(file)))
- const large={...file,size:6*1024*1024,base64:Buffer.alloc(6*1024*1024).toString('base64')}
- assert.throws(()=>validateDraftFiles([large,large]),/10 MB/)
+ const large={...file,size:7*1024*1024,base64:Buffer.alloc(7*1024*1024).toString('base64')}
+ assert.equal(validateDraftFiles(Array(5).fill(large)).length,5)
+ assert.throws(()=>validateDraftFiles([{...large,size:large.size+1}]),/7 MB/)
 })
