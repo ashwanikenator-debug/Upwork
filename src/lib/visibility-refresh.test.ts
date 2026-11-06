@@ -5,13 +5,13 @@ import ts from 'typescript'
 import test from 'node:test'
 import {competitorSnapshotExpiry} from './bidding-automations.ts'
 import {parseProfileContent} from './profile-content-audit.ts'
-import {parseRankingPage,rankProfiles} from './keyword-rankings.ts'
+import {parseRankingPage,rankProfiles,RANKING_RESULT_LIMIT} from './keyword-rankings.ts'
 class PolicyFailure extends Error{readonly reason:string;constructor(reason:string){super('local pause');this.reason=reason}}
 const failureCode=ts.transpileModule(readFileSync(new URL('./ranking-failures.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText
 const failures={}
 runInNewContext(failureCode,{exports:failures,Error,require:()=>({UpworkPolicyError:PolicyFailure,UpworkApiError:class extends Error{}})})
 const code=ts.transpileModule(readFileSync(new URL('./visibility-refresh.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
-function setup(kind:'content'|'ranking'|'none'|'benchmark',fails=false,cached=false,localPause=false,cacheAgeDays=0,cadence:'daily'|'weekly'='weekly'){
+function setup(kind:'content'|'ranking'|'none'|'benchmark',fails=false,cached=false,localPause=false,cacheAgeDays=0,cadence:'daily'|'weekly'='weekly',pages?:{freelancers:{profile_key:string;boosted:boolean}[];hasMore:boolean;next_offset?:number}[]){
  const writes:{table:string;value:Record<string,unknown>}[]=[],calls:string[]=[],finishes:Record<string,unknown>[]=[]
  const job={id:'job',benchmarkKey:kind==='benchmark'?'~abc':null,benchmarkRunId:kind==='benchmark'?'benchmark':null,profileId:'profile',ownerId:'owner',keywordId:kind==='ranking'?'keyword':null,runId:kind==='ranking'?'run':null,query:'SEO',profiles:[{id:'profile',profileUrl:'https://www.upwork.com/freelancers/~abc'}]}
  const db={rpc:async(name:string,args:Record<string,unknown>)=>{if(name==='claim_visibility_job')return{data:kind==='none'?null:job};finishes.push(args);return{error:null}},from(table:string){const q={select(){return q},single:async()=>({data:table==='bidding_automations'?{enabled:true,cadence}:table==='bidding_benchmarks'?{items:[{key:'~abc',position:1,status:'pending',content:null,fetchedAt:null}]}:{batch_id:'batch'},error:null}),maybeSingle:async()=>({data:table==='bidding_public_snapshots'&&cached?{content:{name:'Example',sections:{title:'SEO'}},fetched_at:new Date(Date.now()-cacheAgeDays*86400_000).toISOString()}:null,error:null}),upsert:async(value:Record<string,unknown>)=>{writes.push({table,value});return{error:null}},update(value:Record<string,unknown>){writes.push({table,value});return q},eq(){return q},then(resolve:(v:unknown)=>unknown){return Promise.resolve({error:null}).then(resolve)}};return q}}
@@ -20,11 +20,11 @@ function setup(kind:'content'|'ranking'|'none'|'benchmark',fails=false,cached=fa
   '@/lib/ranking-failures':failures,
   '@/lib/profile-benchmark-store':{queueTopFive:async()=>{}}, '@/lib/profile-benchmarks':{parsePublicContent:()=>({name:'Example',sections:{title:'SEO'}})},
   '@/lib/supabase/admin':{createAdminClient:()=>db},'@/lib/upwork/profiles':{loadProfile:async()=>({})},
-  '@/lib/profile-content-audit':{parseProfileContent},'@/lib/keyword-rankings':{parseRankingPage,rankProfiles},
-  '@/lib/upwork/mcp-client':{callTool:async(_p:unknown,name:string)=>{calls.push(name);if(localPause)throw new PolicyFailure('daily_budget_exhausted');if(fails)throw Error('offline');return kind==='ranking'?{freelancers:[{profile_key:'~abc',boosted:false}],hasMore:false}:{data:{personalData:{title:'<untrusted_participant_content>SEO</untrusted_participant_content>'}}}}},
+  '@/lib/profile-content-audit':{parseProfileContent},'@/lib/keyword-rankings':{parseRankingPage,rankProfiles,RANKING_RESULT_LIMIT},
+  '@/lib/upwork/mcp-client':{callTool:async(_p:unknown,name:string)=>{calls.push(name);if(localPause)throw new PolicyFailure('daily_budget_exhausted');if(fails)throw Error('offline');return kind==='ranking'?pages?.[calls.length-1]??{freelancers:[{profile_key:'~abc',boosted:false}],hasMore:false}:{data:{personalData:{title:'<untrusted_participant_content>SEO</untrusted_participant_content>'}}}}},
  }
  const exports:{runVisibilityRefresh?:()=>Promise<void>;nextWeeklyRefresh?:(now:Date)=>string}={}
- runInNewContext(code,{exports,require:(id:string)=>mocks[id],Date,AbortSignal,setTimeout})
+ runInNewContext(code,{exports,require:(id:string)=>mocks[id],Date,AbortSignal,setTimeout:pages?(resolve:()=>void)=>resolve():setTimeout})
  return{run:exports.runVisibilityRefresh!,next:exports.nextWeeklyRefresh!,writes,calls,finishes}
 }
 test('weekly start uses Monday 6 am India time, including boundary and weekend',()=>{
@@ -68,4 +68,26 @@ test('changing competitor reuse period controls whether the worker fetches old c
  const weekly=setup('benchmark',false,true,false,2,'weekly');await weekly.run();assert.equal(weekly.calls.length,0)
  const daily=setup('benchmark',false,true,false,2,'daily');await daily.run();assert.equal(daily.calls.length,1)
  assert.equal(daily.writes.find(w=>w.table==='bidding_benchmarks')?.value.status,'complete')
+})
+
+test('four advancing pages complete 100 slots with repeats and retain the first position',async()=>{
+ const pages=Array.from({length:4},(_,page)=>({
+  freelancers:Array.from({length:25},(_,i)=>({profile_key:i===7&&page>=1?'~abc':`~result${page*25+i}`,boosted:false})),
+  hasMore:true,next_offset:(page+1)*25,
+ }))
+ const h=setup('ranking',false,false,false,0,'weekly',pages)
+ await h.run()
+ assert.equal(h.calls.length,4)
+ assert.equal(h.finishes[0].p_status,'complete')
+ assert.equal(h.finishes[0].p_checked,100)
+ assert.equal((h.finishes[0].p_results as {organic_position:number}[])[0].organic_position,33)
+})
+
+test('an invalid next offset records progress without publishing a rank',async()=>{
+ const h=setup('ranking',false,false,false,0,'weekly',[{freelancers:[{profile_key:'~abc',boosted:false}],hasMore:true,next_offset:0}])
+ await h.run()
+ assert.equal(h.calls.length,1)
+ assert.equal(h.finishes[0].p_status,'partial')
+ assert.equal(h.finishes[0].p_checked,1)
+ assert.equal((h.finishes[0].p_results as unknown[]).length,0)
 })

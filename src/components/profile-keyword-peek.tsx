@@ -3,7 +3,7 @@ import {useEffect,useRef} from 'react'
 import {createPortal} from 'react-dom'
 import {buttonClass} from '@/components/ui'
 import {formatDateTime} from '@/lib/format'
-import {profileKeywordVisibility,type RankingKeyword,type RankingRun,type RankingResult} from '@/lib/keyword-rankings'
+import {profileKeywordVisibility,rankingCheckState,type RankingKeyword,type RankingRun,type RankingResult} from '@/lib/keyword-rankings'
 import type {TrackerOptions} from '@/lib/bidding-tracker'
 
 /** Saved observations only: opening this panel never performs a new search. */
@@ -28,8 +28,8 @@ export function ProfileKeywordPeek({profile,keywords,runs,results,account,refere
  },[onClose,focusOnOpen,profile.id])
  const visibility=profileKeywordVisibility(profile.id,referenceId,keywords,runs,results)
  const rows=visibility.rows.map(row=>{
-  const {result,run,attempt}=row
-  const status=!result?(attempt?.status==='failed'?'Check failed':attempt?.status==='running'?'Checking...':'Not checked'):result.status==='identity_missing'?'Profile identity unavailable':result.status==='not_found'?`Not found in ${run?.checked_count} results`:result.status==='incomplete'?'Coverage incomplete':run?.status==='partial'?'Partial scan':'Complete scan'
+  const {result,attempt}=row
+  const status=result?.status==='found'?'Complete scan':attempt?.status==='running'?'Checking…':rankingCheckState(row,[],row.keyword.id).label
   return{...row,status,found:result?.organic_position!=null||result?.boosted_position!=null}
  })
  const found=rows.filter(r=>r.found),other=rows.filter(r=>!r.found)
@@ -37,7 +37,7 @@ export function ProfileKeywordPeek({profile,keywords,runs,results,account,refere
   <div className="flex items-start justify-between gap-4">
    <button className="text-left text-sm font-medium underline decoration-dotted underline-offset-4 hover:text-action focus-visible:outline-2" onClick={()=>onSelect(keyword.id)}>{keyword.query}</button>
    <div className="shrink-0 text-right">
-    {result?.organic_position!=null?<span className="text-sm font-semibold tabular-nums">Organic #{result.organic_position}</span>:result?.boosted_position!=null?<span className="text-xs text-soft">Paid only</span>:<span className="text-xs text-soft">No rank available</span>}
+    {result?.organic_position!=null?<span className="text-sm font-semibold tabular-nums">Organic #{result.organic_position}</span>:result?.boosted_position!=null?<span className="text-xs text-soft">Paid only</span>:<span className="text-xs text-soft">—</span>}
     {result?.boosted_position!=null&&<div className="mt-1 text-xs text-soft">Paid slot {result.boosted_position}</div>}
     {change!==null&&<div className={`mt-1 text-xs ${change<0?'text-warn':change>0?'text-ok':'text-soft'}`}>{change===0?'No change':`${change>0?'↑':'↓'} ${Math.abs(change)} places`}</div>}
    </div>
@@ -49,7 +49,7 @@ export function ProfileKeywordPeek({profile,keywords,runs,results,account,refere
   <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-surface p-4"><div><h2 id="profile-keyword-peek-title" className="font-semibold">{profile.label}</h2><p className="mt-1 text-xs text-soft">{profile.username||'Username not added'} · Keyword rankings</p></div><button className={buttonClass('quiet','sm')} onClick={onClose} aria-label="Close keyword positions">Close</button></div>
   <div className="space-y-4 p-4">
    <p className="rounded-lg bg-sunk p-3 text-xs leading-5 text-soft"><strong className="text-ink">Rank is a search position, not a score.</strong> Lower numbers mean higher positions in unpaid search results. Paid placements are separate.</p>
-   <section aria-label="Keywords where this profile was found"><h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-soft">{visibility.organicCount} organic keywords · {visibility.paidCount} paid keywords</h3>{found.length?<ul className="space-y-2">{found.map(renderRow)}</ul>:<p className="text-sm text-soft">No ranking observed yet. Unchecked or incomplete searches do not establish absence.</p>}</section>
+   <section aria-label="Keywords where this profile was found"><h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-soft">{found.length?`${visibility.organicCount} organic keywords · ${visibility.paidCount} paid keywords`:'Saved positions'}</h3>{found.length?<ul className="space-y-2">{found.map(renderRow)}</ul>:<p className="text-sm text-soft">{visibility.completeCount===keywords.length&&keywords.length?'Search not found in the checked results.':'Awaiting full checks. See the status for each keyword below.'}</p>}</section>
    {!!other.length&&<details className="rounded-lg border border-line p-3"><summary className="cursor-pointer text-sm font-medium">Other keywords ({other.length})<span className="mt-1 block text-xs font-normal text-soft">Unchecked, incomplete or not found in checked results</span></summary><ul className="mt-3 space-y-2">{other.map(renderRow)}</ul></details>}
    <p className="border-t border-line pt-3 text-xs leading-5 text-soft">Search account: {account}. Select any keyword for its full report. These are saved observations; positions can vary by account and time.</p>
   </div>

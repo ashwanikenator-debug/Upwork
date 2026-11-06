@@ -1,6 +1,8 @@
 export type RankingKeyword={id:string;query:string;active:boolean;created_at:string;is_default?:boolean;priority?:'primary'|'secondary'}
 export type RankingRun={id:string;keyword_id:string;reference_profile_id:string;kind:'ranking'|'demand';started_at:string;finished_at:string|null;status:'running'|'complete'|'partial'|'failed';checked_count:number;organic_checked:number;error:string|null;window_start:string|null;window_end:string|null;job_count:number|null;local_refusal?:boolean}
 export type RankingResult={run_id:string;profile_id:string;organic_position:number|null;result_position:number|null;boosted_position:number|null;status:'found'|'not_found'|'incomplete'|'identity_missing'}
+export const RANKING_RESULT_LIMIT=100
+export const searchNotFound=(checked:number)=>checked===RANKING_RESULT_LIMIT?'Search not found · first 100 result slots checked':`Search not found · all ${checked} results checked`
 export type SearchResult={profile_key:string;boosted:boolean}
 export function rankingCheckState(row:{run?:RankingRun;attempt?:RankingRun;result?:RankingResult},jobs:{keyword_id:string|null;status:string;error:string|null;retry_at?:string|null;requested_at?:string|null;fresh_required?:boolean;automation_paused?:boolean}[],keywordId:string,now=Date.now()){
  const savedAt=row.run?.finished_at?Date.parse(row.run.finished_at):NaN
@@ -8,17 +10,17 @@ export function rankingCheckState(row:{run?:RankingRun;attempt?:RankingRun;resul
  const controlPaused=pending?.automation_paused&&pending.status==='queued'
  const retryAt=!controlPaused&&pending?.retry_at&&Date.parse(pending.retry_at)>now?pending.retry_at:null
  const paused=pending?.status==='queued'&&!!retryAt
- const latestFailure=row.attempt?.status==='failed'&&(!Number.isFinite(savedAt)||Date.parse(row.attempt.started_at)>savedAt)
+ const latestFailure=(row.attempt?.status==='failed'||row.attempt?.status==='partial')&&(!Number.isFinite(savedAt)||Date.parse(row.attempt.started_at)>savedAt)
  const reason=controlPaused?'Automatic checks are off in Automation controls. Saved positions are retained.':paused?pending?.error??null:!pending&&latestFailure?row.attempt?.error??null:null
  const updateLabel=controlPaused?'Automatic checks off':pending?.status==='running'?'Checking now':paused?'Paused · automatic retry':pending?'Fresh check queued':null
- const label=row.result?.status==='identity_missing'?'Profile identity unavailable':row.result?.status==='not_found'?`Not found in ${row.run?.checked_count} checked results`:row.run?row.run.status==='partial'?`Position unknown · ${row.run.checked_count} results checked (partial scan)`:'Position unavailable for this saved check':updateLabel??(row.attempt?.local_refusal?'Paused before search':row.attempt?.status==='failed'?'Check failed':'Not checked')
+ const label=row.result?.status==='identity_missing'?'Profile identity unavailable':row.result?.status==='not_found'&&row.run?.status==='complete'?searchNotFound(row.run.checked_count):row.run?row.run.status==='partial'?`Position unknown · ${row.run.checked_count} results checked (partial scan)`:'Position unavailable for this saved check':updateLabel??(row.attempt?.local_refusal?'Paused before search':row.attempt?.status==='failed'?'Check failed':row.attempt?.status==='partial'?`Check incomplete · ${row.attempt.checked_count} results verified`:'Not checked')
  return{label,updateLabel,reason,retryAt}
 }
 /** One observation per keyword, from one reference account. Paid-only hits do not count as organic rankings. */
 export function profileKeywordVisibility(profileId:string,referenceId:string,keywords:RankingKeyword[],runs:RankingRun[],results:RankingResult[]){
  const scoped=runs.filter(r=>r.reference_profile_id===referenceId&&r.kind==='ranking').sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))
  const rows=keywords.map(keyword=>{
-  const history=scoped.filter(r=>r.keyword_id===keyword.id),complete=history.filter(r=>r.status==='complete'),run=complete[0]??history.find(r=>r.status==='partial')
+  const history=scoped.filter(r=>r.keyword_id===keyword.id),complete=history.filter(r=>r.status==='complete'),run=complete[0]
   const result=run?results.find(r=>r.run_id===run.id&&r.profile_id===profileId):undefined
   const prior=complete[1]?results.find(r=>r.run_id===complete[1].id&&r.profile_id===profileId):undefined
   return{keyword,run,result,attempt:history[0],change:run?.status==='complete'?positionChange(result?.organic_position??null,prior?.organic_position??null):null}
@@ -27,9 +29,9 @@ export function profileKeywordVisibility(profileId:string,referenceId:string,key
  const paidCount=rows.filter(r=>r.result?.boosted_position!=null).length
  const observedCount=rows.filter(r=>r.result&&r.result.status!=='identity_missing').length
  const completeCount=rows.filter(r=>r.run?.status==='complete'&&r.result&&r.result.status!=='identity_missing').length
- const partialCount=rows.filter(r=>r.run?.status==='partial'&&r.result&&r.result.status!=='identity_missing').length
+ const partialCount=rows.filter(r=>!r.run&&r.attempt?.status==='partial').length
  const lastObservedAt=rows.map(r=>r.result?r.run?.finished_at:null).filter((s):s is string=>!!s).sort((a,b)=>Date.parse(b)-Date.parse(a))[0]??null
- return{rows,organicCount,paidCount,observedCount,completeCount,partialCount,unavailableCount:keywords.length-observedCount,lastObservedAt}
+ return{rows,organicCount,paidCount,observedCount,completeCount,partialCount,unavailableCount:keywords.length-observedCount-partialCount,lastObservedAt}
 }
 export function profileKey(url:string|null|undefined){
  if(!url)return null

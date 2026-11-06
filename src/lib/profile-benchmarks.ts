@@ -1,5 +1,5 @@
 import {cleanProfileText,phraseCount} from './profile-content-audit'
-import type {SearchResult} from './keyword-rankings'
+import {searchNotFound,type SearchResult} from './keyword-rankings'
 export const AUDIT_SECTIONS={title:'Title',overview:'Overview',education:'Education',workHistory:'Work history sample',portfolio:'Portfolio sample',skills:'Skills',catalog:'Project Catalog',certifications:'Certifications',employment:'Employment'} as const
 export type AuditSection=keyof typeof AUDIT_SECTIONS
 export type PublicContent={capturedAt?:string;name:string|null;sections:Record<AuditSection,string|null>}
@@ -10,7 +10,7 @@ export type ComparisonObservation={runId:string;position:number|null;checkedCoun
 export function comparisonRank(runId:string,observations:ComparisonObservation[]){
  const observation=observations.find(o=>o.runId===runId)
  if(!observation)return{label:'Not available for this search',checkedAt:null,partial:false}
- const label=observation.position!==null?`Organic #${observation.position}`:observation.resultStatus==='identity_missing'?'Profile identity unavailable':observation.status==='complete'&&observation.resultStatus==='not_found'?`Not found in ${observation.checkedCount} checked results`:'Coverage incomplete — position unknown'
+ const label=observation.status!=='complete'?'Check incomplete':observation.position!==null?`Organic #${observation.position}`:observation.resultStatus==='identity_missing'?'Profile identity unavailable':observation.status==='complete'&&observation.resultStatus==='not_found'?searchNotFound(observation.checkedCount):'Coverage incomplete — position unknown'
  return{label,checkedAt:observation.checkedAt,partial:observation.status!=='complete'}
 }
 export type PublicSnapshot={profile_key:string;content:PublicContent|null;fetched_at:string|null;last_attempt_at:string|null;error:string|null}

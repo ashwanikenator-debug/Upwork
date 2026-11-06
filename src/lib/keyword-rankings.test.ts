@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {rankingCheckState,keywordCheckSummary,savedRankingReference,profileKey,parseRankingPage,rankProfiles,positionChange,parseDemandPage,countDemand} from './keyword-rankings.ts'
+import {rankingCheckState,searchNotFound,keywordCheckSummary,savedRankingReference,profileKey,parseRankingPage,rankProfiles,positionChange,parseDemandPage,countDemand} from './keyword-rankings.ts'
 test('organic positions exclude paid placements, same profile can appear in both',()=>{
  const results=rankProfiles([{id:'a',profileUrl:'https://www.upwork.com/freelancers/~abc'},{id:'b',profileUrl:'https://www.upwork.com/freelancers/~missing'},{id:'c',profileUrl:null}],[{profile_key:'~abc',boosted:true},{profile_key:'~other',boosted:false},{profile_key:'~abc',boosted:false}],true)
  assert.equal(results[0].organic_position,2);assert.equal(results[0].result_position,3);assert.equal(results[0].boosted_position,1)
@@ -73,6 +73,8 @@ test('overview retains complete observations after failed or partial attempts; u
  assert.equal(summary.completeCount,1)
  assert.equal(summary.partialCount,1)
  assert.equal(summary.unavailableCount,1)
+ assert.equal(summary.rows[1].result,undefined)
+ assert.match(rankingCheckState(summary.rows[1],[],'local').label,/Check incomplete/)
  const empty=profileKeywordVisibility('profile','ref',keywords,[],[])
  assert.equal(empty.observedCount,0)
  assert.equal(empty.lastObservedAt,null)
@@ -107,4 +109,9 @@ test('disabled automatic checks retain saved positions and do not show a retry p
  const state=rankingCheckState({run:run('saved','seo','partial')},[{keyword_id:'seo',status:'queued',error:'Old request limit pause',retry_at:'2099-01-01T00:00:00Z',automation_paused:true}],'seo')
  assert.equal(state.updateLabel,'Automatic checks off');assert.equal(state.retryAt,null)
  assert.match(state.label,/partial scan/);assert.match(state.reason??'',/off in Automation controls/)
+})
+
+test('a completed absence states the checked range',()=>{
+ assert.match(searchNotFound(100),/first 100 result slots checked/)
+ assert.match(searchNotFound(14),/all 14 results checked/)
 })

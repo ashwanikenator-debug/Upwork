@@ -5,7 +5,7 @@ import {loadProfile} from '@/lib/upwork/profiles'
 import {callTool} from '@/lib/upwork/mcp-client'
 import {parsePublicContent,type BenchmarkItem} from '@/lib/profile-benchmarks'
 import {parseProfileContent} from '@/lib/profile-content-audit'
-import {parseRankingPage,rankProfiles,type SearchResult} from '@/lib/keyword-rankings'
+import {parseRankingPage,rankProfiles,RANKING_RESULT_LIMIT,type SearchResult} from '@/lib/keyword-rankings'
 import {localRankingPause,rankingFailureMessage} from '@/lib/ranking-failures'
 
 export type VisibilityJob={id:string;profileId:string;ownerId:string;keywordId:string|null;runId:string|null;query:string|null;benchmarkKey?:string|null;benchmarkRunId?:string|null;profiles:{id:string;profileUrl?:string|null}[]}
@@ -52,7 +52,7 @@ export async function runVisibilityRefresh(){
   await db.from('bidding_visibility_jobs').update({status:updated.status,finished_at:new Date().toISOString(),error:updated.error??null}).eq('id',job.id)
   return
  }
- const rows:SearchResult[]=[],seen=new Set<string>()
+ const rows:SearchResult[]=[]
  let complete=false,message:string|null=null
  try{
   const profile=await loadProfile(job.profileId,job.ownerId),signal=AbortSignal.timeout(45_000)
@@ -69,13 +69,14 @@ export async function runVisibilityRefresh(){
    complete=true
   }else{
    let offset=0
-   for(let page=0;page<4;page++){
+   const pageSize=25
+   for(let page=0;page<RANKING_RESULT_LIMIT/pageSize;page++){
     if(page)await new Promise(resolve=>setTimeout(resolve,5000))
     signal.throwIfAborted()
-    const parsed=parseRankingPage(await callTool(profile,'find_freelancers','search',{query:job.query!,limit:25,offset,talent_type:'freelancer'},{priority:'background',signal}))
-    for(const item of parsed.items){const key=item.profile_key+':'+item.boosted;if(seen.has(key))throw Error('Repeated search pagination');seen.add(key)}
+    const parsed=parseRankingPage(await callTool(profile,'find_freelancers','search',{query:job.query!,limit:pageSize,offset,talent_type:'freelancer'},{priority:'background',signal}))
+    // The report measures returned slots, so repeat appearances still occupy a slot.
     rows.push(...parsed.items)
-    if(!parsed.hasMore||rows.length>=100){complete=true;break}
+    if(!parsed.hasMore||rows.length>=RANKING_RESULT_LIMIT){complete=true;break}
     if(!parsed.items.length||parsed.nextOffset!==offset+parsed.items.length)throw Error('Incomplete pagination')
     offset=parsed.nextOffset
    }
@@ -92,11 +93,13 @@ export async function runVisibilityRefresh(){
  const status=complete?'complete':rows.length?'partial':'failed'
  if(!complete)message??='Search coverage is incomplete. Previous complete results are retained.'
  if(job.runId){
-  const {error}=await db.rpc('finish_bidding_ranking',{p_run:job.runId,p_status:status,p_checked:rows.length,p_organic:rows.filter(r=>!r.boosted).length,p_error:message,p_jobs:null,p_results:rankProfiles(job.profiles,rows,complete).map(r=>({...r,run_id:job.runId!}))})
+  const {error}=await db.rpc('finish_bidding_ranking',{p_run:job.runId,p_status:status,p_checked:rows.length,p_organic:rows.filter(r=>!r.boosted).length,p_error:message,p_jobs:null,p_results:complete?rankProfiles(job.profiles,rows,true).map(r=>({...r,run_id:job.runId!})):[]})
   if(error)throw Error('Ranking update could not be saved')
-  const batch=await db.from('bidding_visibility_jobs').select('batch_id').eq('id',job.id).single()
-  if(batch.error)throw Error('Comparison queue unavailable')
-  await queueTopFive(job.runId,job.profileId,job.keywordId!,rows,batch.data.batch_id)
+  if(complete){
+   const batch=await db.from('bidding_visibility_jobs').select('batch_id').eq('id',job.id).single()
+   if(batch.error)throw Error('Comparison queue unavailable')
+   await queueTopFive(job.runId,job.profileId,job.keywordId!,rows,batch.data.batch_id)
+  }
  }
  const {error}=await db.from('bidding_visibility_jobs').update({status,finished_at:new Date().toISOString(),error:message}).eq('id',job.id).eq('status','running')
  if(error)throw Error('Visibility update status unavailable')

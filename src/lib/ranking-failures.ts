@@ -12,7 +12,7 @@ export function rankingFailureMessage(error:unknown){
  if(reason==='circuit_open')return 'Search account is temporarily paused after errors. Saved results are retained; automatic retry is queued.'
  if(reason==='not_connected')return 'Search account connection needs attention. Saved results are retained.'
  if(error instanceof UpworkApiError&&error.status===429)return 'Upwork temporarily limited this search. Saved results are retained.'
- if(error instanceof Error&&/pagination repeated|Repeated search pagination/.test(error.message))return 'Search pages overlapped. Only verified positions are saved; remaining coverage is incomplete.'
- if(error instanceof Error&&/pagination incomplete|Incomplete pagination/.test(error.message))return 'Search pagination was incomplete. Only verified positions are saved.'
+ if(error instanceof Error&&/pagination repeated|Repeated search pagination/.test(error.message))return 'Search pages overlapped during a previous check. No new rank was published.'
+ if(error instanceof Error&&/pagination incomplete|Incomplete pagination/.test(error.message))return 'Search pagination was incomplete. Previous complete results are retained.'
  return 'Search could not be completed or verified. Previous saved results are retained.'
 }
