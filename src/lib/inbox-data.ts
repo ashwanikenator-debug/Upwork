@@ -22,6 +22,7 @@ import { createClient } from '@/lib/supabase/server'
 import { waitState, type WaitState } from '@/lib/wait'
 import { conversationsForView } from '@/lib/inbox-order'
 import { pagedRead } from '@/lib/paged-read'
+import { selectRoomProfile } from '@/lib/inbox-profile'
 
 // Re-exported so server callers keep one import site for the whole inbox module.
 export {
@@ -160,11 +161,11 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
     for (const id of set) memberRoomCounts.set(id, (memberRoomCounts.get(id) ?? 0) + 1)
   }
 
-  const firstProfile = new Map<string, { id: string; label: string }>()
+  const profilesByRoom = new Map<string, { id: string; label: string }[]>()
   for (const rp of roomProfiles ?? []) {
-    if (!firstProfile.has(rp.room_id)) {
-      firstProfile.set(rp.room_id, { id: rp.profile_id, label: rp.profile_label })
-    }
+    const profiles = profilesByRoom.get(rp.room_id) ?? []
+    profiles.push({ id: rp.profile_id, label: rp.profile_label })
+    profilesByRoom.set(rp.room_id, profiles)
   }
 
   const decorated: InboxRoom[] = (rooms ?? []).flatMap((room) => {
@@ -182,7 +183,7 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
       latestStoryAt: room.latest_story_at,
       contractStatus,
       wait: waitState(waitByRoom.get(room.room_id), now),
-      profile: firstProfile.get(room.room_id) ?? null,
+      profile: selectRoomProfile(profilesByRoom.get(room.room_id) ?? [], filters.profile || null),
       assignee: assigneeId
         ? {
             id: assigneeId,
@@ -200,7 +201,7 @@ export async function loadInbox(user: AppUser, filters: InboxFilters): Promise<I
   // further, which is why the two are counted separately — a tab badge that
   // ignored the active filter would send you to an empty list.
   const scoped = decorated
-    .filter((d) => !filters.profile || d.profile?.id === filters.profile)
+    .filter((d) => !filters.profile || d.profile !== null)
     .filter((d) => !filters.user || Boolean(coverage.get(d.roomId)?.has(filters.user)))
     .filter((d) => matchesClientSearch(d, filters.query))
     .filter((d) => !filters.contractStatus || d.contractStatus === filters.contractStatus)
