@@ -47,8 +47,8 @@ export function SecureUpload({roomId,draftId,state,disabled=false}:{
     } catch {setError('Could not check the files. Your message has not been sent.')}
     finally {lock.current=false;state.setBusy(false)}
   }
-  return <div className="my-3 rounded-[--radius-sm] border border-line bg-sunk/50 p-3 text-xs">
-    <p className="font-medium">Files larger than 7 MB</p>
+  return <details className="my-3 rounded-[--radius-sm] border border-line bg-sunk/50 p-3 text-xs">
+    <summary className="cursor-pointer font-medium">Upload files larger than 7 MB</summary>
     <p className="mt-1 text-soft">Upwork’s CRM upload path allows 7 MB per file. Use its secure upload page for larger files: up to 50 MB each, five files total including any already attached here.</p>
     {!state.active ? <button type="button" disabled={blocked} onClick={start} className="mt-2 rounded border px-3 py-2 disabled:opacity-50">Prepare secure upload</button> : <>
       <p className="mt-2 text-soft">1. Open Upwork, upload the files, then return here. Uploading does not send the message.</p>
@@ -63,5 +63,5 @@ export function SecureUpload({roomId,draftId,state,disabled=false}:{
     </>}
     {state.busy&&<p role="status" className="mt-2">Waiting for Upwork…</p>}
     {error&&<p role="alert" className="mt-2 text-stop">{error}</p>}
-  </div>
+  </details>
 }
