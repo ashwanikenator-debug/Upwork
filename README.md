@@ -259,3 +259,6 @@ scripts/
 | `npm run test:limits` | Asserts our limits stay under Upwork's published caps |
 | `npm run db:push` | Apply migrations via the Supabase CLI |
 | `npm run deploy` | rsync to your server and run `deploy/deploy.sh` there (set `DEPLOY_HOST`, `DEPLOY_KEY`) |
+
+## Public source history
+Private account reports and personal contact metadata were removed before public publication. Use a fresh clone; do not merge branches from older private clones, because they may restore private history. Runtime secrets and customer/account exports must stay outside Git.
